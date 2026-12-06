@@ -1,0 +1,64 @@
+# ============================================================
+# co-overcooked-work / .gitignore
+# 原则：只提交"人写的"和"改一次就不用再改的"，不提交"能重新生成的"
+# ============================================================
+
+# ---------- Cocos2d-x 引擎本体（每个人本地放，绝不提交） ----------
+cocos2d/
+cocos2d-x/
+external/
+cocos/
+
+# ---------- 构建产物 ----------
+bin/
+obj/
+build/
+runtime/
+publish/
+out/
+*.exe
+*.dll
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.obj
+*.idb
+*.tlog
+*.lastbuildstate
+*.res
+*.log
+
+# ---------- Visual Studio / 本机状态 ----------
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.sdf
+*.opensdf
+*.VC.db
+*.VC.opendb
+*.vcxproj.user
+*.sln.docstates
+ipch/
+Debug/
+Release/
+x64/
+Win32/
+
+# ---------- 系统 / 编辑器 ----------
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store
+*~
+*.swp
+*.bak
+*.tmp
+
+# ---------- 临时文件 ----------
+*.zip
+*.7z
+*.rar
+~$*
