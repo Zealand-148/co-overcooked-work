@@ -46,7 +46,6 @@ private:
     std::optional<GameSnapshot> snapshot_;
     std::optional<Phase> rendered_phase_;
     std::optional<LevelId> rendered_level_;
-    uint64_t last_revision_{UINT64_MAX};
     uint64_t last_rendered_revision_{UINT64_MAX};
     uint64_t sequence_{1};
     int player_id_{0};

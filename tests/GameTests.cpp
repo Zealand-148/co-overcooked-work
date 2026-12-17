@@ -216,9 +216,28 @@ void TestProtocolAndRoomConcurrency() {
     command["x"] = std::numeric_limits<float>::quiet_NaN();
     CheckInvalid([&] { CommandFromJson(command); }, "NaN input must be rejected by finite-number checks");
 
+    // Snapshot hardening: the UI derives roles, hit boxes and timers from the
+    // host snapshot, so a tampered or corrupted payload must never slip through.
+    const Json baseline = SnapshotToJson(session, 4);
+    Json duplicated_players = baseline;
+    duplicated_players["players"][0]["id"] = 1;
+    CheckInvalid([&] { SnapshotFromJson(duplicated_players); },
+                 "Snapshot must reject duplicate player ids");
+    Json oversized_box = baseline;
+    oversized_box["stations"][0]["hx"] = 999.0F;
+    CheckInvalid([&] { SnapshotFromJson(oversized_box); },
+                 "Snapshot must reject tampered station hit box");
+    Check(!baseline["orders"].empty() && baseline["orders"][0]["initial"].get<float>() > 0.0F,
+          "Playing snapshot must carry timed orders");
+    Json reversed_timer = baseline;
+    reversed_timer["orders"][0]["remaining"] = 500.0F;
+    CheckInvalid([&] { SnapshotFromJson(reversed_timer); },
+                 "Snapshot must reject an order whose remaining time exceeds its initial time");
+
     RoomController room(LevelId::SunnyKitchen, true);
     const JoinDecision guest = room.Join("伙伴", "");
     Check(guest.accepted, "A guest should join LAN room");
+    Check(guest.last_sequence == 0, "A brand new guest starts with no consumed sequence");
     Check(!room.Join("伙伴", guest.token).accepted, "Connected token must reject duplicate sessions");
     Check(!room.Join("第二台", "").accepted, "Room must reject third concurrent player");
     Check(room.Apply(0, {"ready", 1, 0, 0, true}).accepted, "Host must ready");
@@ -266,6 +285,14 @@ void TestProtocolAndRoomConcurrency() {
     Check(!disconnected.players[1].connected && disconnected.stations.size() > 0,
           "Disconnect state must be part of authoritative snapshot");
     Check(room.Join("伙伴", guest.token).accepted, "Token must restore an offline seat");
+    const JoinDecision resumed = room.Join("伙伴", guest.token);
+    Check(!resumed.accepted, "A restored seat cannot be joined twice while still connected");
+    room.MarkConnected(1, false);
+    const JoinDecision restored = room.Join("伙伴", guest.token);
+    Check(restored.accepted && restored.last_sequence == 1001,
+          "Reconnect must report the seat's last consumed sequence so new commands are accepted");
+    Check(room.Apply(1, {"move", 1003, 0.1F, 0.1F, false}).accepted,
+          "Commands after reconnect must continue above the reported sequence");
     room.MarkConnected(1, false);
     for (int elapsed = 0; elapsed < 260; ++elapsed) room.Tick(0.25F);
     Check(!room.Join("伙伴", guest.token).accepted, "Token must expire after reconnect retention period");

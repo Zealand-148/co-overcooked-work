@@ -48,7 +48,8 @@ JoinDecision RoomController::Join(const std::string& /*name*/, const std::string
                     return {false, -1, "", "该席位仍在线，请先断开旧连接"};
                 }
                 UpdateConnectionLocked(id, true);
-                return {true, id, token, "重连成功，已恢复当前关卡"};
+                return {true, id, token, "重连成功，已恢复当前关卡",
+                        cached_replies_[static_cast<size_t>(id)].sequence};
             }
         }
         return {false, -1, "", "重连令牌无效；房主可重新开始房间"};
@@ -62,7 +63,8 @@ JoinDecision RoomController::Join(const std::string& /*name*/, const std::string
     disconnect_deadline_ = 0.0F;
     UpdateConnectionLocked(1, true);
     session_.SetReady(1, false);
-    JoinDecision decision{true, 1, reconnect_tokens_[1], "加入房间成功，请准备"};
+    JoinDecision decision{true, 1, reconnect_tokens_[1], "加入房间成功，请准备",
+                          cached_replies_[1].sequence};
     return decision;
 }
 

@@ -227,7 +227,8 @@ struct LanTransport::Impl {
             Json snapshot = snapshot_provider();
             AppendFrame({{"protocol", kProtocolVersion}, {"type", "join_ok"},
                          {"player_id", decision.player_id}, {"token", decision.token},
-                         {"message", decision.message}, {"state", snapshot}},
+                         {"message", decision.message}, {"last_sequence", decision.last_sequence},
+                         {"state", snapshot}},
                         &peer->outbound);
             return;
         }
@@ -358,7 +359,8 @@ struct LanTransport::Impl {
                 std::this_thread::sleep_for(std::chrono::milliseconds(5));
                 continue;
             }
-            const int received = static_cast<int>(recv(client_socket, bytes.data(), bytes.size(), 0));
+            const int received = static_cast<int>(recv(client_socket, bytes.data(),
+                                                        static_cast<int>(bytes.size()), 0));
             if (received == 0 || (received < 0 && !WouldBlock())) {
                 connected = false;
                 break;

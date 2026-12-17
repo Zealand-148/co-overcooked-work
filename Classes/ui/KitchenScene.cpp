@@ -466,7 +466,6 @@ ActionResult KitchenScene::Send(const std::string& action, bool flag, float x, f
     const ActionResult result = room_->Apply(player_id_, command);
     Notify(result.message);
     snapshot_ = room_->Snapshot();
-    last_revision_ = UINT64_MAX;
     last_rendered_revision_ = snapshot_->revision;
     RefreshView();
     return result;
@@ -499,7 +498,9 @@ void KitchenScene::OnServerMessage(const Json& value) {
             UserDefault::getInstance()->setStringForKey("lan_reconnect_token", token_);
             UserDefault::getInstance()->setStringForKey("lan_last_host", host_address_);
             snapshot_ = SnapshotFromJson(value.at("state").at("snapshot"));
-            last_revision_ = UINT64_MAX;
+            // A fresh scene or a restarted app counts from 1 again, so continue
+            // above the seat's last consumed sequence reported by the host.
+            sequence_ = std::max(sequence_, value.value("last_sequence", uint64_t{0}) + 1);
             last_rendered_revision_ = UINT64_MAX;
             Notify(value.value("message", "已加入"));
         } else if (type == "snapshot") {

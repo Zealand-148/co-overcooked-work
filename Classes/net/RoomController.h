@@ -12,6 +12,9 @@ struct JoinDecision {
     int player_id{-1};
     std::string token;
     std::string message;
+    // Highest sequence already consumed by this seat. A reconnecting or new
+    // client continues above it instead of having fresh commands rejected.
+    uint64_t last_sequence{0};
 };
 
 struct QueuedRequest {

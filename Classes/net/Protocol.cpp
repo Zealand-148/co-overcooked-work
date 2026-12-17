@@ -164,6 +164,11 @@ GameSnapshot SnapshotFromJson(const Json& value) {
     for (const Json& entry : players) {
         Player player;
         player.id = Checked<int>(entry, "id");
+        // Seats are dense and ordered; a forged or duplicated id would make
+        // the UI look up the wrong role or render two identical players.
+        if (player.id != static_cast<int>(snapshot.players.size())) {
+            throw std::invalid_argument("Invalid or duplicate player id");
+        }
         player.name = Checked<std::string>(entry, "name").substr(0, 24);
         player.position = {FiniteFloat(entry, "x", -100.0F, 2000.0F),
                            FiniteFloat(entry, "y", -100.0F, 1000.0F)};
@@ -184,7 +189,9 @@ GameSnapshot SnapshotFromJson(const Json& value) {
         if (Checked<int>(entry, "id") != station.id ||
             Checked<int>(entry, "type") != static_cast<int>(station.type) ||
             FiniteFloat(entry, "x", 0.0F, 2000.0F) != station.center.x ||
-            FiniteFloat(entry, "y", 0.0F, 1000.0F) != station.center.y) {
+            FiniteFloat(entry, "y", 0.0F, 1000.0F) != station.center.y ||
+            FiniteFloat(entry, "hx", 0.0F, 2000.0F) != station.half_size.x ||
+            FiniteFloat(entry, "hy", 0.0F, 2000.0F) != station.half_size.y) {
             throw std::invalid_argument("Station layout mismatch");
         }
         station.elapsed = FiniteFloat(entry, "elapsed", 0.0F, kBurnSeconds + 1.0F);
@@ -205,6 +212,9 @@ GameSnapshot SnapshotFromJson(const Json& value) {
         if (snapshot.orders.back().recipe < RecipeId::TomatoSoup ||
             snapshot.orders.back().recipe > RecipeId::GardenVegetables) {
             throw std::invalid_argument("Invalid recipe");
+        }
+        if (snapshot.orders.back().remaining_seconds > snapshot.orders.back().initial_seconds) {
+            throw std::invalid_argument("Order remaining time exceeds its initial time");
         }
     }
     if (!value.at("events").is_array() || value.at("events").size() > kMaxLogEntries) {

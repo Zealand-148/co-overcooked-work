@@ -38,7 +38,7 @@ Classes/ui/      Cocos 场景、控件、菜单与对局界面
 Classes/AppDelegate.*  应用生命周期与分辨率适配
 proj.android/    Android Studio / Gradle 工程（Activity、Manifest、CMake 入口）
 third_party/     第三方源码（json.hpp）与未提交的 Cocos 引擎目录
-tests/           可独立编译运行的 75 项规则 / 协议 / 联机断言
+tests/           可独立编译运行的 83 项规则 / 协议 / 联机断言
 vs/              Visual Studio 2022 解决方案（浏览全部源码 + 调试测试）
 tools/setup_deps.py   一键准备 Cocos 引擎与预编译依赖
 docs/项目文档.md       设计说明、文档依据对照、假设与边界情况
@@ -84,7 +84,7 @@ cd proj.android
 
 1. 双击 `vs/StoveSquad.sln`，或在 VS 起始窗口选「打开项目或解决方案」。
 2. 解决方案资源管理器按「核心规则 / 联机与协议 / 界面层（需 Cocos）/ 测试 / 应用入口 / 第三方 / 文档与构建」分类列出**全部源码**，可直接阅读、搜索、加断点。
-3. 工具栏选 `Debug | x64`，按 **F5** 编译运行 `tests/GameTests.cpp`，控制台应输出 `75 assertions passed`；推荐在 `GameSession::Interact`、`RecipeBook::Matches`、`RoomController::Apply` 下单步调试。
+3. 工具栏选 `Debug | x64`，按 **F5** 编译运行 `tests/GameTests.cpp`，控制台应输出 `83 assertions passed`；推荐在 `GameSession::Interact`、`RecipeBook::Matches`、`RoomController::Apply` 下单步调试。
 4. 工程已配置 `/utf-8`（源码为 UTF-8 无 BOM，否则中文字符串触发 C4819）、C++17、包含目录 `Classes` 与 `third_party`、链接 `ws2_32.lib`。若报工具集或 SDK 错误，用 Visual Studio Installer 勾选「使用 C++ 的桌面开发」。
 5. `Classes/ui/`、`AppDelegate.cpp`、`proj.android/app/jni/main.cpp` 仅作为浏览项加入，已标记「从生成中排除」——它们依赖 Cocos2d-x 头文件和 Android NDK，桌面 MSVC 不能直接编译。
 
@@ -142,7 +142,7 @@ g++ -std=c++17 -Wall -Wextra -Wpedantic -pthread -IClasses -Ithird_party \
 
 测试覆盖：完整出餐链路、双手/工位约束、碰撞与非法输入、暂停、烧焦、重开、
 两张地图、订单序列循环补充、协议坏数据、并发访问、本机 TCP 加入 / 断线 / 令牌重连 /
-会话过期 / 重复令牌。
+会话过期 / 重复令牌 / 重连续号 / 坏快照。
 
 ## 7. 第三方来源与 AI 生成代码声明
 
