@@ -1,118 +1,164 @@
-# co-overcooked-work
+# 灶台小队 StoveSquad（选题二：限时餐厅）
 
-> 《程序设计范式》2026 期末项目 —— 限时餐厅（Overcooked 风格）
-> Cocos2d-x 3.17.2 · C++ · 三人团队
+基于 **Cocos2d-x 4.0 + C++17** 的安卓手机游戏，实现《2026 年程序设计范式期末项目说明》PDF 中
+「选题二　限时餐厅（参考《胡闹厨房》）」的全部基础功能，并额外实现局域网双设备合作与断线重连。
+PDF 原文副本位于仓库根目录 `2026年程序设计范式期末项目说明.pdf`（提交时请随项目一并保留）。
 
-一个俯视角厨房协作游戏：按订单取食材、加工、装盘、交付，在限时内达到目标分数。
+- 目标平台：Android 5.0（API 21）及以上，**arm64-v8a**，横屏
+- 设计分辨率：1280×720，`SHOW_ALL` 等比缩放，不同屏幕比例留边而不裁切
+- 图形：全部由 `DrawNode / LayerColor / Label` 程序化绘制，无外部图片与字体素材
+- 联机：同一 Wi-Fi 下两台手机，一台建房（权威服务端），另一台输入房主 IPv4 加入，TCP 端口 **47077**
 
 ---
 
-## 一、开发环境
+## 1. 开发环境与依赖版本
 
-| 项 | 版本 / 说明 |
-|---|---|
-| 操作系统 | Windows 10 / 11 x64 |
-| 编译器 | Visual Studio 2019（v142）或 2022（v143） |
-| 引擎 | **Cocos2d-x 3.17.2**（不提交进仓库，见下文） |
-| 语言标准 | C++17 |
-| 构建 | `proj.win32/*.sln` 或 CMake |
-| Git | 2.30+ |
+| 项目 | 版本 |
+| --- | --- |
+| Cocos2d-x | 4.0（官方 tag `cocos2d-x-4.0`） |
+| Cocos 预编译第三方库 | `metal-support-22`（`external/config.json` 指定） |
+| nlohmann/json | 3.11.3，单头文件，已随项目放在 `third_party/json.hpp` |
+| Android Gradle Plugin | 7.4.2 |
+| Gradle | 7.5.1（仓库已带 wrapper） |
+| compileSdk / targetSdk | 33 |
+| minSdk | 21 |
+| NDK | 23.1.7779620（r23b） |
+| CMake | 3.22.1 |
+| JDK | 17 |
+| C++ 标准 | C++17（`-frtti -fexceptions -fsigned-char`） |
 
-### 引擎放在哪
+本机验证环境：Windows 11 + JDK 17.0.20.1 + MinGW-w64 G++（仅用于运行原生测试）。
 
-引擎**不进仓库**（体积 1–2 GB，超过 GitHub 单文件限制）。每个人本地下载后放在**仓库同级**目录：
+## 2. 目录结构
 
 ```
-D:\编程\
-├── cocos2d-x-3.17.2\        ← 引擎放这里（同级，不在仓库内）
-└── co-overcooked-work\      ← 本仓库
+Classes/core/    纯 C++ 规则层：地图、菜谱、会话状态机、数据结构（不依赖 Cocos）
+Classes/net/     协议编解码、房间权威控制器、TCP 局域网传输（不依赖 Cocos）
+Classes/ui/      Cocos 场景、控件、菜单与对局界面
+Classes/AppDelegate.*  应用生命周期与分辨率适配
+proj.android/    Android Studio / Gradle 工程（Activity、Manifest、CMake 入口）
+third_party/     第三方源码（json.hpp）与未提交的 Cocos 引擎目录
+tests/           可独立编译运行的 75 项规则 / 协议 / 联机断言
+vs/              Visual Studio 2022 解决方案（浏览全部源码 + 调试测试）
+tools/setup_deps.py   一键准备 Cocos 引擎与预编译依赖
+docs/项目文档.md       设计说明、文档依据对照、假设与边界情况
+docs/优化说明.md       本轮审查发现的缺陷、已做优化与后续方向
+团队分工/              三人任务拆分、文件所有权与验收标准
+ai-logs/               AI 对话记录（按 S1 / S2 / S3 归档）
+Resources/       运行时资源目录（本游戏无二进制素材，保留占位说明）
 ```
 
-下载：<https://www.cocos.com/cocos2dx> 或 GitHub Releases 的 `cocos2d-x-3.17.2.zip`。
+## 3. 构建步骤（生成可安装 APK）
 
----
+```bash
+# (1) 准备引擎：下载 cocos2d-x 4.0 及官方预编译库到 third_party/cocos2d-x
+python tools/setup_deps.py
+# 离线时：python tools/setup_deps.py --engine-zip X.zip --deps-zip Y.zip
 
-## 二、构建步骤
+# (2) 安装 Android SDK；需包含 platforms;android-33、build-tools;33.0.2、
+#     ndk;23.1.7779620、cmake;3.22.1、platform-tools
+#     设置环境变量 ANDROID_HOME / ANDROID_SDK_ROOT，
+#     或在 proj.android/local.properties 写入 sdk.dir=<SDK 绝对路径>
 
-### 方式 A：Visual Studio（推荐）
+# (3) 构建 debug APK（已用 debug 签名，可直接安装）
+cd proj.android
+./gradlew assembleDebug          # Windows 使用 gradlew.bat assembleDebug
 
-1. 用 VS 打开 `proj.win32/co-overcooked-work.sln`
-2. 配置选 `Debug` / `Release`，平台选 `Win32` 或 `x64`
-3. `Ctrl+Shift+B` 生成
-4. 输出在 `bin\Debug\` 或 `bin\Release\`
-
-### 方式 B：CMake（W1 补齐）
-
-`CMakeLists.txt` 尚未建立，W1 骨架阶段补上，保证"干净机器能构建"这条门禁。
-
----
-
-## 三、启动方式
-
-双击 `bin\Release\co-overcooked-work.exe`，或在 VS 中 `F5`。
-
-**注意**：exe 依赖同目录下的 `Resources\` 与 Cocos 运行库，移动 exe 时整个输出目录一起移动。
-
----
-
-## 四、操作说明
-
-| 按键 | 功能 |
-|---|---|
-| `W A S D` / 方向键 | 移动 |
-| `E` / `空格` | 交互（取食材、放下、切菜、装盘） |
-| `Esc` | 暂停 / 继续 |
-| `R` | 重开本局 |
-
-> 待 W2 核心玩法闭环后按实际实现更新本表。
-
----
-
-## 五、目录结构
-
-```
-co-overcooked-work/
-├── Classes/
-│   ├── core/        游戏逻辑内核（禁止 include 任何 cocos 头文件）
-│   ├── scenes/      场景与场景切换
-│   ├── ui/          HUD、菜单、订单面板
-│   └── data/        数据表、菜品规则、关卡配置加载
-├── Resources/       图片、音频、字体、配置表
-├── docs/            设计文档与协作规范
-├── ai-logs/         AI 对话记录（按成员分目录）
-├── proj.win32/      Visual Studio 工程（W1 创建）
-└── CMakeLists.txt   （W1 创建）
+# (4) 产物
+#     proj.android/app/build/outputs/apk/debug/app-debug.apk
+#     仓库另附已构建好的 dist/StoveSquad-debug.apk（debug 签名，可直接安装）
 ```
 
-**铁律**：`Classes/core/` 不许 `#include "cocos2d.h"`。游戏逻辑必须能脱离引擎单独编译、单独跑单元测试。
+也可用 `./gradlew assembleRelease`（当前 release 复用 debug 签名，便于课程演示；
+正式发布请换成自己的 keystore）。
+
+> 构建路径请尽量使用纯英文目录。Windows 上 NDK/CMake 对含中文的路径兼容性较差。
+
+> **引擎兼容性**：Cocos2d-x 4.0 的 `cpp_android_spec` 静态库不链接 `cocos2d`，
+> 因此不会继承引擎的 `ANDROID / USE_FILE32API` 编译宏。本项目 `CMakeLists.txt`
+> 已显式为该目标补上这两个宏，以适配 AGP 7.4.2 + NDK 23.1 的构建；请勿删除该行。
+
+### 在 Visual Studio 2022 中打开（阅读 / 调试 / 跑测试）
+
+仓库已附带 `vs/StoveSquad.sln`（VS 2022 Community、平台工具集 v143、平台 x64）：
+
+1. 双击 `vs/StoveSquad.sln`，或在 VS 起始窗口选「打开项目或解决方案」。
+2. 解决方案资源管理器按「核心规则 / 联机与协议 / 界面层（需 Cocos）/ 测试 / 应用入口 / 第三方 / 文档与构建」分类列出**全部源码**，可直接阅读、搜索、加断点。
+3. 工具栏选 `Debug | x64`，按 **F5** 编译运行 `tests/GameTests.cpp`，控制台应输出 `75 assertions passed`；推荐在 `GameSession::Interact`、`RecipeBook::Matches`、`RoomController::Apply` 下单步调试。
+4. 工程已配置 `/utf-8`（源码为 UTF-8 无 BOM，否则中文字符串触发 C4819）、C++17、包含目录 `Classes` 与 `third_party`、链接 `ws2_32.lib`。若报工具集或 SDK 错误，用 Visual Studio Installer 勾选「使用 C++ 的桌面开发」。
+5. `Classes/ui/`、`AppDelegate.cpp`、`proj.android/app/jni/main.cpp` 仅作为浏览项加入，已标记「从生成中排除」——它们依赖 Cocos2d-x 头文件和 Android NDK，桌面 MSVC 不能直接编译。
+
+> **VS 不负责生成 APK**：安卓包仍按第 3 节用 Gradle 构建。在 VS 里改完源码后，执行 `./gradlew assembleDebug` 重新打包即可；若使用纯英文构建目录，记得同步改动。
 
 ---
 
-## 六、协作
+## 4. 运行与操作
 
-见 [docs/08-Git协作规范.md](docs/08-Git协作规范.md)。三条底线：
+1. 安装 APK 后打开应用，进入主菜单，可查看「玩法说明」。
+2. 选择 **阳光小厨** 或 **环岛餐厅**，点「单人开始」即可完整游玩一局。
+3. 对局中：左下虚拟摇杆移动；靠近工位后点右下「交互」拾取 / 放置 / 加工 / 装盘 / 出餐 / 丢弃。
+4. 右上「暂停」进入暂停界面，可继续、重新开始或返回菜单；关卡计时结束显示得分与达标结果。
 
-1. 每天开工 `git pull --rebase`，收工 `git push`
-2. 不直接 push `main`，走分支 + PR
-3. 提交信息带 `[ai]` 标记（凡 AI 生成代码）
+### 联机准备步骤（两台安卓手机）
 
----
+1. 两台手机连接**同一 Wi-Fi 局域网**，关闭移动数据下的 AP 隔离 / 访客网络。
+2. 房主：主菜单选择地图 →「创建双人房间」，界面显示本机 IPv4 与端口 `47077`。
+3. 伙伴：主菜单 →「加入房间 / 恢复会话」，输入房主 IPv4（仅四段 0–255，不要带端口或域名）→「作为新伙伴加入」。
+4. 双方在大厅点「准备 / 取消准备」；两名玩家均在线且已准备后，房主点「开始营业」。
+5. 房主设备是**权威服务端**：移动、碰撞、加工计时、订单与计分都由房主判定，伙伴端只发操作、收快照。
+6. 伙伴断线后角色立即停止移动，席位保留 60 秒；重新点「加入房间 / 恢复会话」→「使用保存的令牌恢复」即可回到当前关卡。过期或房主重开局后需重新加入。
+7. 首次运行会申请网络权限（安装时授予）；若连接失败，请检查 IP、防火墙、路由器隔离与端口占用。
 
-## 七、AI 使用声明
+## 5. 游戏规则摘要
 
-本项目使用 AI 辅助生成部分代码。按课程要求：
+| 菜品 | 组成 | 分值 |
+| --- | --- | --- |
+| 暖心番茄汤 | 番茄 → 切配 → 加热 → 装盘 | 100 |
+| 香煎鸡排 | 鸡肉 → 切配 → 加热 → 装盘 | 140 |
+| 田园双蔬 | 番茄 + 洋葱，分别切配、加热，合并到同一餐盘 | 200 |
 
-- 所有 AI 对话记录存放于 `ai-logs/<成员名>/`
-- 提交信息中标注 `[ai]`
-- 项目文档中注明对应文件或模块
+- 3 种食材（番茄、洋葱、鸡肉）；工位：3 个取料台、餐盘架、切配台、炉灶、装盘台、出餐口、回收桶。
+- 切配 2.5 s，加热 4 s；食材下锅后累计 8 s 仍未取出会烧焦，焦菜只能丢弃。
+- 一局可同时存在多张订单（阳光小厨 3 张、环岛餐厅 4 张），各自独立倒计时；同菜多单按**剩余时间最少者优先、订单号小者优先**匹配。
+- 错单、焦菜、超时订单均不得分并显示原因；正确交付只结算对应的一张订单。
+- 两张原创地图在工位布局与订单组合上不同；关卡分别 180 s / 210 s，目标 400 / 500 分。
+- 暂停时关卡、订单与加工计时一并冻结；重开恢复关卡初始状态。
 
-详见 [ai-logs/README.md](ai-logs/README.md)。
+## 6. 运行测试（无需安卓设备）
 
----
+规则层与网络层不依赖 Cocos，可在桌面直接用 C++17 编译运行：
 
-## 八、第三方资源
+```bash
+# Windows (MSVC x64，在「x64 Native Tools Command Prompt for VS」中执行)
+cl /nologo /std:c++17 /utf-8 /EHsc /O2 /IClasses /Ithird_party ^
+  Classes\core\*.cpp Classes\net\*.cpp tests\GameTests.cpp /Fe:build\game-tests.exe ws2_32.lib
+build\game-tests.exe
 
-| 资源 | 来源 | 许可 |
-|---|---|---|
-| Cocos2d-x 3.17.2 | cocos2d-x.org | MIT |
-| （待补充） | | |
+# 或者 Windows (MinGW-w64)，需安装 g++
+g++ -std=c++17 -Wall -Wextra -Wpedantic -pthread -IClasses -Ithird_party \
+  Classes/core/*.cpp Classes/net/*.cpp tests/GameTests.cpp -o build/game-tests.exe -lws2_32
+./build/game-tests.exe
+```
+
+测试覆盖：完整出餐链路、双手/工位约束、碰撞与非法输入、暂停、烧焦、重开、
+两张地图、订单序列循环补充、协议坏数据、并发访问、本机 TCP 加入 / 断线 / 令牌重连 /
+会话过期 / 重复令牌。
+
+## 7. 第三方来源与 AI 生成代码声明
+
+- **Cocos2d-x 4.0**：MIT License，官方仓库 `https://github.com/cocos2d/cocos2d-x`；
+  仅作为引擎依赖，源码与预编译库统一放在 `third_party/cocos2d-x/`，与团队代码分目录存放。
+- **nlohmann/json 3.11.3**：MIT License，`https://github.com/nlohmann/json`；用途：网络消息与快照序列化；
+  单头文件位于 `third_party/json.hpp`。
+- 未使用任何第三方美术、字体或音频素材；界面图形为本项目原创程序化绘制。
+- 本项目代码由 AI 辅助生成（含 `Classes/`、`tests/`、`proj.android/` 中的实现）。
+  按 PDF 第 2 节第 4 条要求，提交时须一并附上与 AI 的完整对话记录，并在 `docs/项目文档.md`
+  中列出对应模块；各成员负责的模块与 AI 记录归档位置见 `团队分工/三人任务拆分.md` 与 `ai-logs/`。
+  答辩负责成员应能解释规则层、协议层与界面层的执行逻辑和边界处理。
+
+## 8. 已知限制
+
+- 联机限定局域网 TCP，不提供互联网中继或房间自动发现（文档未要求，且需服务端）。
+- 房主退出即结束该房间；伙伴不能单方面接管权威状态，避免双端判定分叉。
+- 每个房间仅两个席位；同一令牌不允许同时存在两个在线连接。
+- 评分/难度参数（时长、目标分、订单间隔）为按文档自行设计的合理数值，见 `docs/项目文档.md`。

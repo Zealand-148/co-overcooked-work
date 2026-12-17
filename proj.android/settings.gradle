@@ -1,0 +1,5 @@
+rootProject.name = 'StoveSquad'
+def cocosRoot = System.getenv('COCOS2DX_ROOT') ?: new File(rootDir, '../third_party/cocos2d-x').absolutePath
+include ':libcocos2dx'
+project(':libcocos2dx').projectDir = file(cocosRoot + '/cocos/platform/android/libcocos2dx')
+include ':app'

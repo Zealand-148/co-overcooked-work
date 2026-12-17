@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="核心规则">
+      <UniqueIdentifier>{D1000000-1111-4111-8111-000000000001}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="联机与协议">
+      <UniqueIdentifier>{D1000000-1111-4111-8111-000000000002}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="界面层（需 Cocos）">
+      <UniqueIdentifier>{D1000000-1111-4111-8111-000000000003}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="测试">
+      <UniqueIdentifier>{D1000000-1111-4111-8111-000000000004}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="应用入口">
+      <UniqueIdentifier>{D1000000-1111-4111-8111-000000000005}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="第三方">
+      <UniqueIdentifier>{D1000000-1111-4111-8111-000000000006}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="文档与构建">
+      <UniqueIdentifier>{D1000000-1111-4111-8111-000000000007}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\Classes\core\GameSession.cpp"><Filter>核心规则</Filter></ClCompile>
+    <ClCompile Include="..\Classes\core\KitchenMap.cpp"><Filter>核心规则</Filter></ClCompile>
+    <ClCompile Include="..\Classes\core\Recipe.cpp"><Filter>核心规则</Filter></ClCompile>
+    <ClCompile Include="..\Classes\net\LanTransport.cpp"><Filter>联机与协议</Filter></ClCompile>
+    <ClCompile Include="..\Classes\net\Protocol.cpp"><Filter>联机与协议</Filter></ClCompile>
+    <ClCompile Include="..\Classes\net\RoomController.cpp"><Filter>联机与协议</Filter></ClCompile>
+    <ClCompile Include="..\tests\GameTests.cpp"><Filter>测试</Filter></ClCompile>
+    <ClCompile Include="..\Classes\ui\KitchenScene.cpp"><Filter>界面层（需 Cocos）</Filter></ClCompile>
+    <ClCompile Include="..\Classes\ui\MainScene.cpp"><Filter>界面层（需 Cocos）</Filter></ClCompile>
+    <ClCompile Include="..\Classes\ui\Widgets.cpp"><Filter>界面层（需 Cocos）</Filter></ClCompile>
+    <ClCompile Include="..\Classes\AppDelegate.cpp"><Filter>应用入口</Filter></ClCompile>
+    <ClCompile Include="..\proj.android\app\jni\main.cpp"><Filter>应用入口</Filter></ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\Classes\core\GameSession.h"><Filter>核心规则</Filter></ClInclude>
+    <ClInclude Include="..\Classes\core\GameTypes.h"><Filter>核心规则</Filter></ClInclude>
+    <ClInclude Include="..\Classes\core\KitchenMap.h"><Filter>核心规则</Filter></ClInclude>
+    <ClInclude Include="..\Classes\core\Recipe.h"><Filter>核心规则</Filter></ClInclude>
+    <ClInclude Include="..\Classes\net\LanTransport.h"><Filter>联机与协议</Filter></ClInclude>
+    <ClInclude Include="..\Classes\net\Protocol.h"><Filter>联机与协议</Filter></ClInclude>
+    <ClInclude Include="..\Classes\net\RoomController.h"><Filter>联机与协议</Filter></ClInclude>
+    <ClInclude Include="..\Classes\ui\KitchenScene.h"><Filter>界面层（需 Cocos）</Filter></ClInclude>
+    <ClInclude Include="..\Classes\ui\MainScene.h"><Filter>界面层（需 Cocos）</Filter></ClInclude>
+    <ClInclude Include="..\Classes\ui\Widgets.h"><Filter>界面层（需 Cocos）</Filter></ClInclude>
+    <ClInclude Include="..\Classes\AppDelegate.h"><Filter>应用入口</Filter></ClInclude>
+    <ClInclude Include="..\third_party\json.hpp"><Filter>第三方</Filter></ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\README.md"><Filter>文档与构建</Filter></None>
+    <None Include="..\docs\项目文档.md"><Filter>文档与构建</Filter></None>
+    <None Include="..\CMakeLists.txt"><Filter>文档与构建</Filter></None>
+    <None Include="..\proj.android\settings.gradle"><Filter>文档与构建</Filter></None>
+    <None Include="..\proj.android\app\build.gradle"><Filter>文档与构建</Filter></None>
+    <None Include="..\proj.android\app\src\main\AndroidManifest.xml"><Filter>文档与构建</Filter></None>
+    <None Include="..\Resources\README.txt"><Filter>文档与构建</Filter></None>
+    <None Include="..\tools\setup_deps.py"><Filter>文档与构建</Filter></None>
+  </ItemGroup>
+</Project>

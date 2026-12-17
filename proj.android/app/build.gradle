@@ -1,0 +1,61 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace 'com.course.stovesquad'
+    compileSdk 33
+    ndkVersion '23.1.7779620'
+
+    defaultConfig {
+        applicationId 'com.course.stovesquad'
+        minSdk 21
+        targetSdk 33
+        versionCode 1
+        versionName '1.0.0'
+        externalNativeBuild {
+            cmake {
+                targets 'StoveSquad'
+                arguments '-DCMAKE_FIND_ROOT_PATH=', '-DANDROID_STL=c++_static',
+                          '-DANDROID_TOOLCHAIN=clang', '-DANDROID_ARM_NEON=TRUE',
+                          '-DKITCHEN_COCOS_ROOT=' + (System.getenv('COCOS2DX_ROOT') ?: new File(rootDir, '../third_party/cocos2d-x').absolutePath)
+                cppFlags '-frtti -fexceptions -fsigned-char'
+            }
+        }
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+    }
+    sourceSets.main {
+        java.srcDir 'src/main/java'
+        res.srcDir 'res'
+        manifest.srcFile 'src/main/AndroidManifest.xml'
+        assets.srcDir '../../Resources'
+    }
+    externalNativeBuild {
+        cmake {
+            path '../../CMakeLists.txt'
+            version '3.22.1'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+            // Debug builds are locally signed; release keys are deliberately not committed.
+            signingConfig signingConfigs.debug
+        }
+        debug {
+            debuggable true
+            jniDebuggable false
+        }
+    }
+    packagingOptions {
+        pickFirst 'META-INF/DEPENDENCIES'
+        pickFirst 'META-INF/LICENSE'
+        pickFirst 'META-INF/LICENSE.txt'
+        pickFirst 'META-INF/NOTICE'
+        pickFirst 'META-INF/NOTICE.txt'
+    }
+}
+dependencies {
+    implementation project(':libcocos2dx')
+}
