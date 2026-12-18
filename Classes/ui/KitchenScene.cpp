@@ -369,9 +369,12 @@ void KitchenScene::RefreshNetworkStatus() {
     if (network_label_ == nullptr) return;
     if (mode_ == PlayMode::Solo) network_label_->setString("单人营业\n可直接开始");
     else if (mode_ == PlayMode::Host) network_label_->setString("局域网房主\n" + local_ip_ + " : 47077");
-    else network_label_->setString(connected_ ? "已连接 " + host_address_ + "\n延迟 " +
-            (latency_ms_ < 0 ? "测量中" : std::to_string(latency_ms_) + " ms")
-            : "连接中断\n席位恢复倒计时 " + std::to_string(static_cast<int>(reconnect_seconds_)) + " s");
+    else if (connected_) network_label_->setString("已连接 " + host_address_ + "\n延迟 " +
+            (latency_ms_ < 0 ? "测量中" : std::to_string(latency_ms_) + " ms"));
+    else if (reconnect_expired_) network_label_->setString("连接中断\n席位保留期已过，请返回菜单重新加入");
+    else if (reconnect_seconds_ > 0.0F) network_label_->setString("连接中断\n席位恢复倒计时 " +
+            std::to_string(static_cast<int>(std::ceil(reconnect_seconds_))) + " s");
+    else network_label_->setString("连接中断\n点击重连恢复席位");
 }
 
 void KitchenScene::RefreshPhaseOverlay() {
@@ -503,6 +506,8 @@ void KitchenScene::OnServerMessage(const Json& value) {
             // A fresh scene or a restarted app counts from 1 again, so continue
             // above the seat's last consumed sequence reported by the host.
             sequence_ = std::max(sequence_, value.value("last_sequence", uint64_t{0}) + 1);
+            reconnect_seconds_ = 0.0F;
+            reconnect_expired_ = false;
             last_rendered_revision_ = UINT64_MAX;
             Notify(value.value("message", "已加入"));
         } else if (type == "snapshot") {
@@ -543,8 +548,22 @@ void KitchenScene::update(float delta_seconds) {
         }
         for (const Json& value : incoming) OnServerMessage(value);
         for (const std::string& error : errors) {
-            if (mode_ == PlayMode::Guest) connected_ = false;
+            if (mode_ == PlayMode::Guest) {
+                // The host keeps the seat for a fixed retention period. A
+                // disconnected guest no longer receives snapshots, so it has to
+                // run its own visible countdown from the moment it drops.
+                if (connected_ && snapshot_ &&
+                    (snapshot_->phase == Phase::Playing || snapshot_->phase == Phase::Paused)) {
+                    reconnect_seconds_ = kReconnectRetentionSeconds;
+                    reconnect_expired_ = false;
+                }
+                connected_ = false;
+            }
             Notify(error);
+        }
+        if (mode_ == PlayMode::Guest && !connected_ && reconnect_seconds_ > 0.0F) {
+            reconnect_seconds_ = std::max(0.0F, reconnect_seconds_ - delta_seconds);
+            if (reconnect_seconds_ == 0.0F) reconnect_expired_ = true;
         }
     }
     if (room_ != nullptr) {

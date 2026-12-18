@@ -74,7 +74,7 @@ void RoomController::UpdateConnectionLocked(int player_id, bool connected) {
     }
     if (session_.phase() == Phase::Playing || session_.phase() == Phase::Paused) {
         if (!connected && session_.players()[static_cast<size_t>(player_id)].connected) {
-            disconnect_deadline_ = 60.0F;
+            disconnect_deadline_ = kReconnectRetentionSeconds;
         } else if (connected) {
             disconnect_deadline_ = 0.0F;
         }

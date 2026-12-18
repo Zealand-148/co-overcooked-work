@@ -19,6 +19,8 @@ constexpr float kInteractRange = 66.0F;
 constexpr float kCutSeconds = 2.5F;
 constexpr float kCookSeconds = 4.0F;
 constexpr float kBurnSeconds = 8.0F;
+// How long the host keeps a disconnected guest's seat and reconnect token.
+constexpr float kReconnectRetentionSeconds = 60.0F;
 
 struct Vec2 {
     float x{0.0F};

@@ -55,6 +55,7 @@ private:
     std::string token_;
     int latency_ms_{-1};
     float reconnect_seconds_{0.0F};
+    bool reconnect_expired_{false};
 
     std::mutex queue_mutex_;
     std::deque<Json> network_messages_;

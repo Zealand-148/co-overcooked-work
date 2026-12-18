@@ -1,5 +1,6 @@
 #include "Protocol.h"
 
+#include <set>
 #include <stdexcept>
 
 namespace kitchen {
@@ -155,6 +156,9 @@ GameSnapshot SnapshotFromJson(const Json& value) {
     snapshot.remaining_seconds = FiniteFloat(value, "remaining", 0.0F, 900.0F);
     snapshot.score = Checked<int>(value, "score");
     snapshot.target_score = Checked<int>(value, "target");
+    if (snapshot.score < 0 || snapshot.target_score < 0) {
+        throw std::invalid_argument("Negative score");
+    }
     snapshot.won = Checked<bool>(value, "won");
     const KitchenLevel& definition = BuildLevel(snapshot.level_id);
     const Json& players = value.at("players");
@@ -204,9 +208,14 @@ GameSnapshot SnapshotFromJson(const Json& value) {
     if (!orders.is_array() || orders.size() > 8) {
         throw std::invalid_argument("Invalid order collection");
     }
+    std::set<uint64_t> seen_order_ids;
     for (const Json& entry : orders) {
+        const uint64_t order_id = Checked<uint64_t>(entry, "id");
+        if (order_id == 0 || !seen_order_ids.insert(order_id).second) {
+            throw std::invalid_argument("Invalid or duplicate order id");
+        }
         snapshot.orders.push_back(
-            {Checked<uint64_t>(entry, "id"), static_cast<RecipeId>(Checked<int>(entry, "recipe")),
+            {order_id, static_cast<RecipeId>(Checked<int>(entry, "recipe")),
              FiniteFloat(entry, "remaining", 0.0F, 900.0F),
              FiniteFloat(entry, "initial", 1.0F, 900.0F)});
         if (snapshot.orders.back().recipe < RecipeId::TomatoSoup ||

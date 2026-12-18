@@ -233,6 +233,19 @@ void TestProtocolAndRoomConcurrency() {
     reversed_timer["orders"][0]["remaining"] = 500.0F;
     CheckInvalid([&] { SnapshotFromJson(reversed_timer); },
                  "Snapshot must reject an order whose remaining time exceeds its initial time");
+    Json negative_score = baseline;
+    negative_score["score"] = -1;
+    CheckInvalid([&] { SnapshotFromJson(negative_score); },
+                 "Snapshot must reject a negative score");
+    Json zero_order_id = baseline;
+    zero_order_id["orders"][0]["id"] = 0;
+    CheckInvalid([&] { SnapshotFromJson(zero_order_id); },
+                 "Snapshot must reject a zero order id");
+    Json duplicate_order_ids = baseline;
+    duplicate_order_ids["orders"][0]["id"] = 77;
+    duplicate_order_ids["orders"][1]["id"] = 77;
+    CheckInvalid([&] { SnapshotFromJson(duplicate_order_ids); },
+                 "Snapshot must reject duplicate order ids");
 
     RoomController room(LevelId::SunnyKitchen, true);
     const JoinDecision guest = room.Join("伙伴", "");
@@ -293,6 +306,10 @@ void TestProtocolAndRoomConcurrency() {
           "Reconnect must report the seat's last consumed sequence so new commands are accepted");
     Check(room.Apply(1, {"move", 1003, 0.1F, 0.1F, false}).accepted,
           "Commands after reconnect must continue above the reported sequence");
+    room.MarkConnected(1, false);
+    for (int elapsed = 0; elapsed < 236; ++elapsed) room.Tick(0.25F);
+    Check(room.Join("伙伴", guest.token).accepted,
+          "Token must still restore the seat just before the 60 s retention period ends");
     room.MarkConnected(1, false);
     for (int elapsed = 0; elapsed < 260; ++elapsed) room.Tick(0.25F);
     Check(!room.Join("伙伴", guest.token).accepted, "Token must expire after reconnect retention period");
