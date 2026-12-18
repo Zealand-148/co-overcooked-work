@@ -401,7 +401,9 @@ void KitchenScene::RefreshPhaseOverlay() {
     AddModalShield(modal_, Color4B(33, 30, 27, phase == Phase::Lobby ? 115 : 190));
     Panel(modal_, 292, 128, 696, 486, Color4F(1.0F, 0.98F, 0.92F, 1));
     if (phase == Phase::Lobby) {
-        Text(modal_, requested_level_ == LevelId::SunnyKitchen ? "阳光小厨 · 营业准备" : "环岛餐厅 · 营业准备",
+        // The guest does not know the host's map until join_ok arrives, so the
+        // lobby title must come from the authoritative snapshot, not the request.
+        Text(modal_, snapshot_->level_id == LevelId::SunnyKitchen ? "阳光小厨 · 营业准备" : "环岛餐厅 · 营业准备",
              640, 568, 35);
         modal_detail_ = Text(modal_, "", 640, 469, 24);
         lobby_ready_ = Button::Create("准备 / 取消准备", {380, 301}, {246, 67}, [this] {

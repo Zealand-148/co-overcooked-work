@@ -6,6 +6,7 @@
 
 | 日期 | 主题 | 对应代码 |
 |---|---|---|
+| 2026-12-18 | 动态端口 + 锁外编码 + 大厅标题修正 | `Classes/net/LanTransport.*`、`Classes/ui/KitchenScene.cpp`、`tests/GameTests.cpp` |
 | 2026-12-18 | 重连续号 + 快照校验加固 | `Classes/net/RoomController.*`、`Classes/net/LanTransport.cpp`、`Classes/net/Protocol.cpp`、`Classes/ui/KitchenScene.*` |
 | 2026-12-17 | 重开 revision 回退修复 + 快照缓存复用 | `Classes/core/GameSession.cpp`、`Classes/net/RoomController.*` |
 | （示例）2026-12-08 | 工位基类与继承体系 | `Classes/core/GameTypes.h` |

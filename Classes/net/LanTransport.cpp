@@ -98,13 +98,16 @@ bool ConnectWithTimeout(SocketHandle socket, const sockaddr_storage& address, so
            error == 0;
 }
 
-void AppendFrame(const Json& value, std::string* output) {
-    const std::string payload = EncodeMessage(value);
+void AppendPayload(const std::string& payload, std::string* output) {
     const uint32_t length = htonl(static_cast<uint32_t>(payload.size()));
     const size_t old_size = output->size();
     output->resize(old_size + sizeof(length) + payload.size());
     std::memcpy(output->data() + old_size, &length, sizeof(length));
     std::memcpy(output->data() + old_size + sizeof(length), payload.data(), payload.size());
+}
+
+void AppendFrame(const Json& value, std::string* output) {
+    AppendPayload(EncodeMessage(value), output);
 }
 
 class PacketBuffer {
@@ -171,6 +174,7 @@ struct LanTransport::Impl {
     std::thread worker;
     SocketHandle listen_socket{kInvalidSocket};
     SocketHandle client_socket{kInvalidSocket};
+    uint16_t bound_port{0};
     std::map<SocketHandle, Peer> peers;
     std::deque<Command> pending_commands;
     std::mutex command_mutex;
@@ -420,6 +424,8 @@ LanTransport::LanTransport() : impl_(std::make_unique<Impl>()) {}
 
 bool LanTransport::running() const { return impl_->running.load(); }
 
+uint16_t LanTransport::BoundPort() const { return impl_->bound_port; }
+
 LanTransport::~LanTransport() { Stop(); }
 
 bool LanTransport::StartHost(uint16_t port, JoinHandler on_join, CommandHandler on_command,
@@ -448,6 +454,14 @@ bool LanTransport::StartHost(uint16_t port, JoinHandler on_join, CommandHandler 
         impl_->listen_socket = kInvalidSocket;
         return false;
     }
+    sockaddr_in bound{};
+    socklen_t bound_size = static_cast<socklen_t>(sizeof(bound));
+    if (getsockname(impl_->listen_socket, reinterpret_cast<sockaddr*>(&bound), &bound_size) != 0) {
+        CloseSocket(impl_->listen_socket);
+        impl_->listen_socket = kInvalidSocket;
+        return false;
+    }
+    impl_->bound_port = ntohs(bound.sin_port);
     impl_->running = true;
     impl_->worker = std::thread([this] { impl_->HostLoop(); });
     return true;
@@ -480,10 +494,13 @@ void LanTransport::SendCommand(const Command& command) {
 void LanTransport::BroadcastSnapshots() {
     if (!impl_->running || !impl_->snapshot_provider) return;
     const Json snapshot = impl_->snapshot_provider();
+    // Encode once outside the lock instead of serializing per peer while the
+    // network thread may be waiting for the same mutex.
+    const std::string payload = EncodeMessage(snapshot);
     std::lock_guard<std::mutex> lock(impl_->command_mutex);
     for (auto& [socket, peer] : impl_->peers) {
         if (peer.joined && !peer.goodbye && peer.outbound.size() < kMaxOutboundBytes) {
-            AppendFrame(snapshot, &peer.outbound);
+            AppendPayload(payload, &peer.outbound);
         }
     }
 }
@@ -501,6 +518,7 @@ void LanTransport::Stop() {
     CloseSocket(impl_->client_socket);
     impl_->listen_socket = kInvalidSocket;
     impl_->client_socket = kInvalidSocket;
+    impl_->bound_port = 0;
     if (impl_->worker.joinable()) impl_->worker.join();
     // HostLoop has now released all peer sockets and the peer map.
     std::lock_guard<std::mutex> lock(impl_->command_mutex);

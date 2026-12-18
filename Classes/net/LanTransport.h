@@ -33,6 +33,9 @@ public:
     void BroadcastSnapshots();
     void Stop();
     bool running() const;
+    // Actual TCP port bound by StartHost; useful when port 0 asks the OS for
+    // an ephemeral port (for example in tests running in parallel).
+    uint16_t BoundPort() const;
 
 private:
     struct Impl;

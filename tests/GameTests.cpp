@@ -323,7 +323,7 @@ void TestLanTransport() {
         error = text;
     };
     const bool started = host.StartHost(
-        kDefaultPort + 13,
+        0,  // Ask the OS for a free loopback port so parallel CI runs do not collide.
         [&](const std::string& name, const std::string& token) { return room.Join(name, token); },
         [&](int id, const Command& command) {
             const ActionResult result = room.Apply(id, command);
@@ -332,11 +332,12 @@ void TestLanTransport() {
         },
         [&](int id) { room.MarkConnected(id, false); },
         [&] { return room.SnapshotMessage(); }, report);
-    Check(started, "Loopback host should bind LAN test port");
+    const uint16_t port = host.BoundPort();
+    Check(started && port != 0, "Loopback host should bind an ephemeral LAN test port");
     LanTransport client;
     std::mutex messages_mutex;
     std::vector<Json> messages;
-    client.StartClient("127.0.0.1", kDefaultPort + 13, "", "测试伙伴",
+    client.StartClient("127.0.0.1", port, "", "测试伙伴",
                        [&](const Json& value) {
                            std::lock_guard<std::mutex> lock(messages_mutex);
                            messages.push_back(value);
@@ -382,7 +383,7 @@ void TestLanTransport() {
     Check(host_saw_disconnect, "Host must observe the dropped client before a token reconnect");
     LanTransport reconnected;
     std::atomic<bool> restored{false};
-    reconnected.StartClient("127.0.0.1", kDefaultPort + 13, token, "测试伙伴",
+    reconnected.StartClient("127.0.0.1", port, token, "测试伙伴",
                             [&](const Json& value) {
                                 if (value.value("type", "") == "join_ok") restored = true;
                             }, report);
