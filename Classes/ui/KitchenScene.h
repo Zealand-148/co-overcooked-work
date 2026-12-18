@@ -28,6 +28,7 @@ private:
     void RebuildMap();
     void RefreshView();
     void RefreshNetworkStatus();
+    void RefreshConnectionControls();
     void RefreshPhaseOverlay();
     void ReturnToMenu(bool clear_saved_session);
     ActionResult Send(const std::string& action, bool flag = false, float x = 0, float y = 0);

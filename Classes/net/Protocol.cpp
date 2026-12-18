@@ -197,6 +197,18 @@ GameSnapshot SnapshotFromJson(const Json& value) {
     }
     snapshot.won = Checked<bool>(value, "won");
     const KitchenLevel& definition = BuildLevel(snapshot.level_id);
+    // The UI trusts the host snapshot for the score display and result title.
+    // A target, remaining time or won flag that contradicts the level rules is
+    // a corrupted/tampered payload, not a valid game state.
+    if (snapshot.target_score != definition.target_score) {
+        throw std::invalid_argument("Snapshot target does not match the level definition");
+    }
+    if (snapshot.remaining_seconds > definition.duration_seconds) {
+        throw std::invalid_argument("Snapshot remaining time exceeds the level duration");
+    }
+    if (snapshot.won != (snapshot.score >= snapshot.target_score)) {
+        throw std::invalid_argument("Snapshot won flag contradicts the score");
+    }
     const Json& players = value.at("players");
     if (!players.is_array() || players.size() < 1 || players.size() > 2) {
         throw std::invalid_argument("Snapshot must have 1 or 2 players");

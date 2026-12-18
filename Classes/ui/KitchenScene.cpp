@@ -189,7 +189,9 @@ void KitchenScene::BuildInterface() {
         ConnectGuest();
     }, Color3B(54, 133, 112));
     reconnect_button_->setVisible(false);
-    addChild(reconnect_button_, 5);
+    // Above the modal overlay (z=20): a guest who drops while the pause or
+    // result panel is open must still be able to reach "重连".
+    addChild(reconnect_button_, 30);
     Button* menu = Button::Create("返回菜单", {1079, 122}, {160, 44}, [this] { ReturnToMenu(false); },
                                    Color3B(107, 106, 96));
     addChild(menu, 4);
@@ -358,15 +360,29 @@ void KitchenScene::RefreshView() {
              player.connected ? Color3B(72, 58, 47) : Color3B(200, 65, 48));
     }
     if (!state.event_log.empty()) event_label_->setString(state.event_log.back());
-    pause_button_->setVisible(state.phase == Phase::Playing);
-    action_button_->setVisible(state.phase == Phase::Playing && (mode_ != PlayMode::Guest || connected_));
-    reconnect_button_->setVisible(mode_ == PlayMode::Guest && !connected_);
+    RefreshConnectionControls();
     RefreshNetworkStatus();
     RefreshPhaseOverlay();
 }
 
+// Connection state can change while the authoritative snapshot revision does
+// not (a dropped guest receives no more snapshots), so button visibility must
+// be refreshed on the cheap every-tick path instead of only in RefreshView().
+void KitchenScene::RefreshConnectionControls() {
+    if (network_label_ == nullptr || pause_button_ == nullptr ||
+        action_button_ == nullptr || reconnect_button_ == nullptr) return;
+    const bool playing = snapshot_.has_value() && snapshot_->phase == Phase::Playing;
+    const bool guest = mode_ == PlayMode::Guest;
+    const bool interactive = playing && (!guest || connected_);
+    pause_button_->setVisible(interactive);
+    action_button_->setVisible(interactive);
+    reconnect_button_->setVisible(guest && snapshot_.has_value() && !connected_ &&
+                                  !reconnect_expired_);
+}
+
 void KitchenScene::RefreshNetworkStatus() {
     if (network_label_ == nullptr) return;
+    RefreshConnectionControls();
     if (mode_ == PlayMode::Solo) network_label_->setString("单人营业\n可直接开始");
     else if (mode_ == PlayMode::Host) network_label_->setString("局域网房主\n" + local_ip_ + " : 47077");
     else if (connected_) network_label_->setString("已连接 " + host_address_ + "\n延迟 " +

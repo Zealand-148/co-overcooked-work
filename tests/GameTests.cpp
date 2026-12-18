@@ -255,6 +255,18 @@ void TestProtocolAndRoomConcurrency() {
     duplicate_order_ids["orders"][1]["id"] = 77;
     CheckInvalid([&] { SnapshotFromJson(duplicate_order_ids); },
                  "Snapshot must reject duplicate order ids");
+    Json forged_target = baseline;
+    forged_target["target"] = 1;
+    CheckInvalid([&] { SnapshotFromJson(forged_target); },
+                 "Snapshot must reject a tampered target score");
+    Json won_without_score = baseline;
+    won_without_score["won"] = true;
+    CheckInvalid([&] { SnapshotFromJson(won_without_score); },
+                 "Snapshot must reject a won flag that contradicts the score");
+    Json overlong_remaining = baseline;
+    overlong_remaining["remaining"] = 999.0F;
+    CheckInvalid([&] { SnapshotFromJson(overlong_remaining); },
+                 "Snapshot must reject remaining time above the level duration");
 
     RoomController room(LevelId::SunnyKitchen, true);
     const JoinDecision guest = room.Join("伙伴", "");

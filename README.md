@@ -38,7 +38,7 @@ Classes/ui/      Cocos 场景、控件、菜单与对局界面
 Classes/AppDelegate.*  应用生命周期与分辨率适配
 proj.android/    Android Studio / Gradle 工程（Activity、Manifest、CMake 入口）
 third_party/     第三方源码（json.hpp）与未提交的 Cocos 引擎目录
-tests/           可独立编译运行的 89 项规则 / 协议 / 联机断言
+tests/           可独立编译运行的 92 项规则 / 协议 / 联机断言
 vs/              Visual Studio 2022 解决方案（浏览全部源码 + 调试测试）
 tools/setup_deps.py   一键准备 Cocos 引擎与预编译依赖
 docs/项目文档.md       设计说明、文档依据对照、假设与边界情况
@@ -84,7 +84,7 @@ cd proj.android
 
 1. 双击 `vs/StoveSquad.sln`，或在 VS 起始窗口选「打开项目或解决方案」。
 2. 解决方案资源管理器按「核心规则 / 联机与协议 / 界面层（需 Cocos）/ 测试 / 应用入口 / 第三方 / 文档与构建」分类列出**全部源码**，可直接阅读、搜索、加断点。
-3. 工具栏选 `Debug | x64`，按 **F5** 编译运行 `tests/GameTests.cpp`，控制台应输出 `89 assertions passed`；推荐在 `GameSession::Interact`、`RecipeBook::Matches`、`RoomController::Apply` 下单步调试。
+3. 工具栏选 `Debug | x64`，按 **F5** 编译运行 `tests/GameTests.cpp`，控制台应输出 `92 assertions passed`；推荐在 `GameSession::Interact`、`RecipeBook::Matches`、`RoomController::Apply` 下单步调试。
 4. 工程已配置 `/utf-8`（源码为 UTF-8 无 BOM，否则中文字符串触发 C4819）、C++17、包含目录 `Classes` 与 `third_party`、链接 `ws2_32.lib`。若报工具集或 SDK 错误，用 Visual Studio Installer 勾选「使用 C++ 的桌面开发」。
 5. `Classes/ui/`、`AppDelegate.cpp`、`proj.android/app/jni/main.cpp` 仅作为浏览项加入，已标记「从生成中排除」——它们依赖 Cocos2d-x 头文件和 Android NDK，桌面 MSVC 不能直接编译。
 
@@ -106,7 +106,7 @@ cd proj.android
 3. 伙伴：主菜单 →「加入房间 / 恢复会话」，输入房主 IPv4（仅四段 0–255，不要带端口或域名）→「作为新伙伴加入」。
 4. 双方在大厅点「准备 / 取消准备」；两名玩家均在线且已准备后，房主点「开始营业」。
 5. 房主设备是**权威服务端**：移动、碰撞、加工计时、订单与计分都由房主判定，伙伴端只发操作、收快照。
-6. 伙伴断线后角色立即停止移动，席位保留 60 秒；重新点「加入房间 / 恢复会话」→「使用保存的令牌恢复」即可回到当前关卡。过期或房主重开局后需重新加入。
+6. 伙伴断线后角色立即停止移动，席位保留 60 秒；断线后界面右下角立即出现「重连」按钮（暂停或结算面板打开时也可直接点），点击即用保存的令牌恢复当前关卡；也可返回主菜单「加入房间 / 恢复会话」→「使用保存的令牌恢复」。过期或房主重开局后需重新加入。
 7. 首次运行会申请网络权限（安装时授予）；若连接失败，请检查 IP、防火墙、路由器隔离与端口占用。
 
 ## 5. 游戏规则摘要
