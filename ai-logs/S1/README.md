@@ -6,6 +6,7 @@
 
 | 日期 | 主题 | 对应代码 |
 |---|---|---|
+| 2026-12-18 | JSON 嵌套深度限制（防解析栈溢出） | `Classes/net/Protocol.h`、`Classes/net/Protocol.cpp`、`tests/GameTests.cpp` |
 | 2026-12-18 | 断线倒计时 + 订单 ID/分数校验 | `Classes/core/GameTypes.h`、`Classes/net/Protocol.cpp`、`Classes/ui/KitchenScene.*`、`tests/GameTests.cpp` |
 | 2026-12-18 | 动态端口 + 锁外编码 + 大厅标题修正 | `Classes/net/LanTransport.*`、`Classes/ui/KitchenScene.cpp`、`tests/GameTests.cpp` |
 | 2026-12-18 | 重连续号 + 快照校验加固 | `Classes/net/RoomController.*`、`Classes/net/LanTransport.cpp`、`Classes/net/Protocol.cpp`、`Classes/ui/KitchenScene.*` |

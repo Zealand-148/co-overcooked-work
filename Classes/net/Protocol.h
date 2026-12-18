@@ -13,6 +13,9 @@ using Json = nlohmann::json;
 constexpr size_t kMaxPacketBytes = 128 * 1024;
 constexpr size_t kMaxFoodItems = 4;
 constexpr int kMaxLogEntries = 40;
+// Deepest container nesting a packet may use. Legitimate messages stay well
+// below this; the cap keeps recursive JSON destruction off the stack limit.
+constexpr size_t kMaxJsonNestingDepth = 32;
 
 struct Command {
     std::string type;

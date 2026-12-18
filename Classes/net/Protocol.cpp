@@ -23,6 +23,37 @@ float FiniteFloat(const Json& parent, const char* key, float minimum, float maxi
     return value;
 }
 
+// nlohmann::json destroys nested values recursively. A small malicious frame
+// (well under the 128 KiB packet limit) can nest tens of thousands of arrays
+// and overflow the stack while parsing, destroying or re-serializing the
+// value. Bound the container nesting before handing bytes to the parser.
+void CheckNestingDepth(const std::string& bytes) {
+    size_t depth = 0;
+    bool in_string = false;
+    bool escaped = false;
+    for (const char c : bytes) {
+        if (in_string) {
+            if (escaped) {
+                escaped = false;
+            } else if (c == '\\') {
+                escaped = true;
+            } else if (c == '"') {
+                in_string = false;
+            }
+            continue;
+        }
+        if (c == '"') {
+            in_string = true;
+        } else if (c == '{' || c == '[') {
+            if (++depth > kMaxJsonNestingDepth) {
+                throw std::invalid_argument("JSON nesting exceeds protocol limit");
+            }
+        } else if ((c == '}' || c == ']') && depth > 0) {
+            --depth;
+        }
+    }
+}
+
 }  // namespace
 
 std::string EncodeMessage(const Json& message) {
@@ -34,7 +65,12 @@ std::string EncodeMessage(const Json& message) {
 }
 
 Json DecodeMessage(const std::string& bytes) {
-    if (bytes.empty() || bytes.size() > kMaxPacketBytes || !Json::accept(bytes)) {
+    if (bytes.empty() || bytes.size() > kMaxPacketBytes) {
+        throw std::invalid_argument("Empty, oversized or malformed packet");
+    }
+    // Must run before accept/parse: those are recursive too.
+    CheckNestingDepth(bytes);
+    if (!Json::accept(bytes)) {
         throw std::invalid_argument("Empty, oversized or malformed packet");
     }
     const Json value = Json::parse(bytes);

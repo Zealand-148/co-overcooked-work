@@ -212,6 +212,15 @@ void TestProtocolAndRoomConcurrency() {
                  "Unknown protocol must be rejected");
     Json too_large = {{"type", "join"}, {"data", std::string(kMaxPacketBytes + 1, 'x')}};
     CheckInvalid([&] { EncodeMessage(too_large); }, "Oversized packet must be rejected");
+    const std::string deep = "{\"type\":\"join\",\"data\":" +
+        std::string(kMaxJsonNestingDepth + 1, '[') +
+        std::string(kMaxJsonNestingDepth + 1, ']') + "}";
+    CheckInvalid([&] { DecodeMessage(deep); },
+                 "Excessively nested JSON must be rejected instead of exhausting the stack");
+    Json brackets = {{"type", "join"}, {"name", std::string(200, '[')}};
+    const Json parsed_brackets = DecodeMessage(EncodeMessage(brackets));
+    Check(parsed_brackets.at("name") == brackets.at("name"),
+          "Brackets inside JSON strings must not count toward nesting depth");
     Json command = CommandToJson({"interact", 1, 0, 0, false});
     command["x"] = std::numeric_limits<float>::quiet_NaN();
     CheckInvalid([&] { CommandFromJson(command); }, "NaN input must be rejected by finite-number checks");
