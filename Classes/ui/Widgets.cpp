@@ -1,6 +1,10 @@
 #include "Widgets.h"
 
 #include <cstdio>
+#include <map>
+#if CC_TARGET_PLATFORM == CC_PLATFORM_WIN32
+#include <iphlpapi.h>
+#endif
 
 #include "core/Recipe.h"
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID)
@@ -12,10 +16,15 @@ namespace kitchen::ui {
 
 cocos2d::Label* Text(cocos2d::Node* parent, const std::string& text, float x, float y,
                      float size, cocos2d::Color3B color, cocos2d::TextHAlignment alignment) {
-    cocos2d::Label* label = cocos2d::Label::createWithSystemFont(text, "sans-serif", size);
+#if CC_TARGET_PLATFORM == CC_PLATFORM_WIN32
+    constexpr auto font = "Microsoft YaHei";
+#else
+    constexpr auto font = "sans-serif";
+#endif
+    auto* label = cocos2d::Label::createWithSystemFont(text, font, size);
     label->setPosition({x, y});
     label->setTextColor(cocos2d::Color4B(color));
-    label->setAlignment(alignment);
+    label->setAlignment(alignment, cocos2d::TextVAlignment::CENTER);
     if (alignment == cocos2d::TextHAlignment::LEFT) label->setAnchorPoint({0, 0.5F});
     if (alignment == cocos2d::TextHAlignment::RIGHT) label->setAnchorPoint({1, 0.5F});
     parent->addChild(label, 5);
@@ -56,7 +65,11 @@ bool Button::Init(const std::string& text, const cocos2d::Vec2& position, const 
     cocos2d::EventListenerTouchOneByOne* listener = cocos2d::EventListenerTouchOneByOne::create();
     listener->setSwallowTouches(true);
     listener->onTouchBegan = [this](cocos2d::Touch* touch, cocos2d::Event*) {
-        if (!getBoundingBox().containsPoint(touch->getLocation())) return false;
+        for (auto* node = static_cast<cocos2d::Node*>(this); node; node = node->getParent()) {
+            if (!node->isVisible()) return false;
+        }
+        if (!cocos2d::Rect(cocos2d::Vec2::ZERO, getContentSize()).containsPoint(
+                convertToNodeSpace(touch->getLocation()))) return false;
         pressed_ = true;
         setOpacity(190);
         return true;
@@ -65,7 +78,11 @@ bool Button::Init(const std::string& text, const cocos2d::Vec2& position, const 
         setOpacity(255);
         if (!pressed_) return;
         pressed_ = false;
-        if (getBoundingBox().containsPoint(touch->getLocation()) && callback_) callback_();
+        if (isVisible() && cocos2d::Rect(cocos2d::Vec2::ZERO, getContentSize()).containsPoint(
+                convertToNodeSpace(touch->getLocation())) && callback_) {
+            auto invoke = callback_;
+            invoke();
+        }
     };
     listener->onTouchCancelled = [this](cocos2d::Touch*, cocos2d::Event*) {
         pressed_ = false;
@@ -81,7 +98,7 @@ void Button::SetText(const std::string& text) { label_->setString(text); }
 void AddModalShield(cocos2d::Node* parent, const cocos2d::Color4B& color) {
     cocos2d::LayerColor* shield = cocos2d::LayerColor::create(color, 1280, 720);
     shield->setPosition({0, 0});
-    parent->addChild(shield, 15);
+    parent->addChild(shield, -1);
     cocos2d::EventListenerTouchOneByOne* listener = cocos2d::EventListenerTouchOneByOne::create();
     listener->setSwallowTouches(true);
     listener->onTouchBegan = [](cocos2d::Touch*, cocos2d::Event*) { return true; };
@@ -106,6 +123,22 @@ std::string StationHint(StationType type) {
         case StationType::Trash: return "丢弃";
         default: return "取出";
     }
+}
+
+namespace {
+// Reconnection still works within this process if UserDefault cannot create its XML file.
+std::map<std::string, std::string> session_settings;
+}  // namespace
+std::string ReadSetting(const char* key, const std::string& fallback) {
+    const auto cached = session_settings.find(key);
+    if (cached != session_settings.end()) return cached->second;
+    auto* settings = cocos2d::UserDefault::getInstance();
+    return settings ? settings->getStringForKey(key, fallback) : fallback;
+}
+
+void SaveSetting(const char* key, const std::string& value) {
+    session_settings[key] = value;
+    if (auto* settings = cocos2d::UserDefault::getInstance()) settings->setStringForKey(key, value);
 }
 
 bool IsValidIpv4(const std::string& host) {
@@ -134,7 +167,24 @@ void ShowLocalIpv4(std::function<void(const std::string&)> callback) {
         method.env->DeleteLocalRef(method.classID);
     }
 #endif
+#if CC_TARGET_PLATFORM == CC_PLATFORM_WIN32
+    ULONG bytes = 0;
+    if (GetAdaptersInfo(nullptr, &bytes) == ERROR_BUFFER_OVERFLOW) {
+        std::vector<IP_ADAPTER_INFO> adapters((bytes + sizeof(IP_ADAPTER_INFO) - 1) / sizeof(IP_ADAPTER_INFO));
+        if (GetAdaptersInfo(adapters.data(), &bytes) == ERROR_SUCCESS) {
+            for (auto* adapter = adapters.data(); adapter; adapter = adapter->Next) {
+                const std::string address = adapter->IpAddressList.IpAddress.String;
+                if (IsValidIpv4(address) && IsValidIpv4(adapter->GatewayList.IpAddress.String)) {
+                    callback(address);
+                    return;
+                }
+            }
+        }
+    }
+    callback("请用 ipconfig 查 IPv4");
+#else
     callback("手机设置 > WLAN 中查看 IP");
+#endif
 }
 
 }  // namespace kitchen::ui
