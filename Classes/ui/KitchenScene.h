@@ -1,6 +1,9 @@
 #pragma once
 
+#include <array>
+#include <set>
 #include <deque>
+#include "ui/Chef3D.h"
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -26,11 +29,15 @@ private:
     void ConnectGuest();
     void BuildInterface();
     void RebuildMap();
+    void ResetInput();
+    void UpdateChefs(float dt);
+    void UpdateOrders(const GameSnapshot& state);
+    void UpdateStations(const GameSnapshot& state, const Player* mine);
     void RefreshView();
     void RefreshNetworkStatus();
     void RefreshConnectionControls();
     void RefreshPhaseOverlay();
-    void ReturnToMenu(bool clear_saved_session);
+    void ReturnToMenu();
     ActionResult Send(const std::string& action, bool flag = false, float x = 0, float y = 0);
     void SendMovement(const cocos2d::Vec2& direction, bool force = false);
     void Notify(const std::string& text);
@@ -64,7 +71,24 @@ private:
 
     cocos2d::Node* static_map_{nullptr};
     cocos2d::Node* dynamic_map_{nullptr};
-    cocos2d::Node* orders_root_{nullptr};
+    struct Ticket {
+        cocos2d::Node* root{};
+        cocos2d::Label* name{};
+        cocos2d::Label* time{};
+        cocos2d::Label* brief{};
+        cocos2d::Label* points{};
+        cocos2d::DrawNode* progress{};
+    };
+    struct Avatar {
+        Chef3D* chef{};
+        cocos2d::DrawNode* shadow{};
+        cocos2d::Label* tag{};
+    };
+    std::array<Ticket, 4> tickets_{};
+    std::array<Avatar, 2> avatars_{};
+    std::set<cocos2d::EventKeyboard::KeyCode> keys_;
+    cocos2d::Label* hint_{};
+    float notification_time_{};
     cocos2d::Node* modal_{nullptr};
     cocos2d::Label* modal_detail_{nullptr};
     cocos2d::Label* score_label_{nullptr};
@@ -83,8 +107,13 @@ private:
     cocos2d::Vec2 joystick_direction_{cocos2d::Vec2::ZERO};
     int joystick_touch_id_{-1};
     cocos2d::Vec2 last_sent_direction_{999, 999};
-    cocos2d::Vec2 world_origin_{213, 176};
-    float world_scale_{0.73F};
+#if CC_TARGET_PLATFORM == CC_PLATFORM_WIN32
+    cocos2d::Vec2 world_origin_{32, 82};
+    float world_scale_{0.86F};
+#else
+    cocos2d::Vec2 world_origin_{200, 143};
+    float world_scale_{0.72F};
+#endif
 };
 
 }  // namespace kitchen::ui

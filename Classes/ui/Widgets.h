@@ -36,6 +36,8 @@ private:
 void AddModalShield(cocos2d::Node* parent, const cocos2d::Color4B& color);
 std::string DescribeItem(const Item* item);
 std::string StationHint(StationType type);
+std::string ReadSetting(const char* key, const std::string& fallback = "");
+void SaveSetting(const char* key, const std::string& value);
 bool IsValidIpv4(const std::string& host);
 void ShowLocalIpv4(std::function<void(const std::string&)> callback);
 

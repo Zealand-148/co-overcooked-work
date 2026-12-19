@@ -6,6 +6,7 @@
 
 #include "core/Recipe.h"
 #include "ui/MainScene.h"
+#include "ui/KitchenArt.h"
 
 USING_NS_CC;
 
@@ -20,36 +21,6 @@ struct RuntimeRequest {
     bool reconnect{false};
 };
 RuntimeRequest request;
-
-Color4F station_color(StationType type) {
-    switch (type) {
-        case StationType::TomatoSource: return Color4F(0.78F, 0.34F, 0.27F, 1);
-        case StationType::OnionSource: return Color4F(0.70F, 0.51F, 0.72F, 1);
-        case StationType::ChickenSource: return Color4F(0.82F, 0.63F, 0.38F, 1);
-        case StationType::PlateSource: return Color4F(0.43F, 0.63F, 0.71F, 1);
-        case StationType::CuttingBoard: return Color4F(0.66F, 0.47F, 0.30F, 1);
-        case StationType::Stove: return Color4F(0.38F, 0.40F, 0.43F, 1);
-        case StationType::Assembly: return Color4F(0.37F, 0.61F, 0.52F, 1);
-        case StationType::Serving: return Color4F(0.85F, 0.62F, 0.23F, 1);
-        case StationType::Trash: return Color4F(0.43F, 0.47F, 0.45F, 1);
-    }
-    return Color4F::GRAY;
-}
-
-std::string station_mark(StationType type) {
-    switch (type) {
-        case StationType::TomatoSource: return "番";
-        case StationType::OnionSource: return "洋";
-        case StationType::ChickenSource: return "鸡";
-        case StationType::PlateSource: return "盘";
-        case StationType::CuttingBoard: return "切";
-        case StationType::Stove: return "灶";
-        case StationType::Assembly: return "组";
-        case StationType::Serving: return "出";
-        case StationType::Trash: return "弃";
-    }
-    return "?";
-}
 
 std::string format_time(float seconds) {
     const int whole = std::max(0, static_cast<int>(std::ceil(seconds)));
@@ -87,10 +58,12 @@ void KitchenScene::StartRuntime() {
     requested_level_ = request.level;
     use_saved_token_ = request.reconnect;
     host_address_ = request.host;
-    ShowLocalIpv4([this](const std::string& ip) {
-        local_ip_ = ip;
-        if (room_ != nullptr && request.coop) RefreshPhaseOverlay();
-    });
+    if (mode_ == PlayMode::Host) {
+        ShowLocalIpv4([this](const std::string& ip) {
+            local_ip_ = ip;
+            if (room_ != nullptr) RefreshPhaseOverlay();
+        });
+    }
     if (mode_ == PlayMode::Guest) {
         connected_ = false;
         ConnectGuest();
@@ -125,8 +98,8 @@ void KitchenScene::ConnectGuest() {
     connected_ = false;
     last_sent_direction_ = {999, 999};
     if (use_saved_token_) {
-        token_ = UserDefault::getInstance()->getStringForKey("lan_reconnect_token");
-        host_address_ = UserDefault::getInstance()->getStringForKey("lan_last_host", host_address_);
+        token_ = ReadSetting("lan_reconnect_token");
+        host_address_ = ReadSetting("lan_last_host", host_address_);
     }
     Notify(token_.empty() ? "正在连接房主..." : "正在恢复当前席位...");
     transport_.StartClient(
@@ -140,63 +113,87 @@ void KitchenScene::ConnectGuest() {
 }
 
 void KitchenScene::BuildInterface() {
-    LayerColor* background = LayerColor::create(Color4B(238, 234, 221, 255), 1280, 720);
-    background->setPosition({0, 0});
-    addChild(background);
-    Panel(this, 0, 611, 1280, 109, Color4F(0.20F, 0.20F, 0.21F, 1));
-    score_label_ = Text(this, "分数 0 / 0", 32, 680, 29, Color3B(255, 219, 132), TextHAlignment::LEFT);
-    time_label_ = Text(this, "--:--", 34, 637, 30, Color3B::WHITE, TextHAlignment::LEFT);
-    orders_root_ = Node::create();
-    addChild(orders_root_, 4);
-    pause_button_ = Button::Create("暂停", {1142, 645}, {104, 52}, [this] { Send("pause", true); },
-                                    Color3B(163, 105, 64));
-    addChild(pause_button_, 4);
-
-    const Recipe& soup = RecipeBook::Get(RecipeId::TomatoSoup);
-    const Recipe& chicken = RecipeBook::Get(RecipeId::FriedChicken);
-    const Recipe& vegetables = RecipeBook::Get(RecipeId::GardenVegetables);
-    const std::vector<std::pair<const Recipe*, float>> cards{{&soup, 456}, {&chicken, 312}, {&vegetables, 168}};
-    for (const auto& [recipe, y] : cards) {
-        Panel(this, 14, y, 186, 132, Color4F(1, 0.99F, 0.95F, 1), Color4F(0.78F, 0.73F, 0.63F, 1));
-        Text(this, recipe->name, 26, y + 104, 22, Color3B(137, 72, 46), TextHAlignment::LEFT);
-        Text(this, std::to_string(recipe->points) + " 分", 26, y + 73, 18,
-             Color3B(81, 134, 103), TextHAlignment::LEFT);
-        Label* instruction = Text(this, recipe->instructions, 26, y + 32, 16,
-                                  Color3B(102, 86, 69), TextHAlignment::LEFT);
-        instruction->setDimensions(162, 54);
-        instruction->setLineHeight(20);
+    const Color3B pine(25, 65, 61), paper(255, 249, 229), gold(255, 205, 103);
+    const Color3B jade(37, 113, 92);
+    const auto left = TextHAlignment::LEFT;
+    Panel(this, 0, 0, 1280, 720, Color4F(pine));
+    Panel(this, 0, 607, 1280, 113, Color4F(.07F, .18F, .18F, 1));
+    time_label_ = Text(this, "--:--", 26, 675, 38, paper, left);
+    score_label_ = Text(this, "", 27, 632, 19, gold, left);
+    for (size_t i = 0; i < tickets_.size(); ++i) {
+        auto& ticket = tickets_[i];
+        ticket.root = Node::create();
+        addChild(ticket.root, 4);
+        ticket.root->setPosition({201 + 228.F * i, 617});
+        Panel(ticket.root, 0, 0, 217, 94, Color4F(paper));
+        ticket.name = Text(ticket.root, "", 11, 73, 21, pine, left);
+        ticket.time = Text(ticket.root, "", 206, 73, 20, jade, TextHAlignment::RIGHT);
+        ticket.brief = Text(ticket.root, "", 11, 46, 15, pine, left);
+        ticket.points = Text(ticket.root, "", 11, 22, 15, jade, left);
+        ticket.progress = DrawNode::create();
+        ticket.root->addChild(ticket.progress);
+        ticket.root->setVisible(false);
     }
-
+    pause_button_ = Button::Create("暂停", {1137, 638}, {116, 55}, [this] { Send("pause", true); }, jade);
+    addChild(pause_button_, 4);
     static_map_ = Node::create();
     addChild(static_map_, 1);
     dynamic_map_ = Node::create();
     addChild(dynamic_map_, 2);
-    Panel(this, 1054, 450, 210, 144, Color4F(1, 0.99F, 0.95F, 1));
-    role_label_ = Text(this, "本局角色", 1069, 574, 19, Color3B(156, 96, 51), TextHAlignment::LEFT);
-    held_label_ = Text(this, "空手", 1159, 511, 22);
-    held_label_->setDimensions(190, 76);
-    held_label_->setLineHeight(27);
-    event_label_ = Text(this, "欢迎来到厨房", 1159, 352, 19, Color3B(87, 76, 65));
-    event_label_->setDimensions(192, 140);
-    event_label_->setLineHeight(25);
-    network_label_ = Text(this, "单人模式", 1159, 253, 18, Color3B(76, 111, 123));
-    network_label_->setDimensions(192, 62);
-    action_button_ = Button::Create("交互", {1069, 33}, {180, 80}, [this] { Send("interact"); },
-                                     Color3B(196, 94, 54));
+    InstallChefCamera(this);
+    for (int id = 0; id < 2; ++id) {
+        auto& avatar = avatars_[id];
+        avatar.chef = Chef3D::Create(id);
+        addChild(avatar.chef);
+        avatar.shadow = DrawNode::create();
+        avatar.shadow->drawSegment({-9, 0}, {9, 0}, 9, Color4F(.18F, .13F, .1F, .36F));
+        addChild(avatar.shadow, 3);
+        avatar.tag = Text(this, "", 0, 0, 14, pine);
+        avatar.chef->setVisible(false);
+        avatar.shadow->setVisible(false);
+    }
+    Panel(this, 1032, 377, 226, 211, Color4F(paper));
+    role_label_ = Text(this, "主厨", 1145, 552, 22, pine);
+    Text(this, "手持物品", 1145, 509, 16, jade);
+    held_label_ = Text(this, "空手", 1145, 451, 21, pine);
+    held_label_->setDimensions(204, 103);
+    event_label_ = Text(this, "欢迎来到厨房", 1145, 316, 19, gold);
+    event_label_->setDimensions(210, 99);
+    network_label_ = Text(this, "单人模式", 1145, 228, 16, paper);
+    network_label_->setDimensions(215, 68);
+    action_button_ = Button::Create("交互", {1032, 99}, {226, 68}, [this] { Send("interact"); },
+                                    Color3B(174, 62, 31));
     addChild(action_button_, 4);
-    reconnect_button_ = Button::Create("重连", {1069, 33}, {180, 80}, [this] {
+    reconnect_button_ = Button::Create("重连", {1032, 99}, {226, 68}, [this] {
         use_saved_token_ = true;
         ConnectGuest();
-    }, Color3B(54, 133, 112));
+    }, jade);
     reconnect_button_->setVisible(false);
-    // Above the modal overlay (z=20): a guest who drops while the pause or
-    // result panel is open must still be able to reach "重连".
     addChild(reconnect_button_, 30);
-    Button* menu = Button::Create("返回菜单", {1079, 122}, {160, 44}, [this] { ReturnToMenu(false); },
-                                   Color3B(107, 106, 96));
-    addChild(menu, 4);
-    Text(this, "左下移动 · 靠近工位后点交互", 771, 143, 19, Color3B(99, 92, 80));
-
+    addChild(Button::Create("返回菜单", {1032, 26}, {226, 52}, [this] { ReturnToMenu(); }, jade), 4);
+    hint_ = Text(this, "", 815, 34, 20, gold);
+#if CC_TARGET_PLATFORM == CC_PLATFORM_WIN32
+    Text(this, "WASD / 方向键   移动       E / 空格   交互       Esc   暂停", 29, 34, 19, paper, left);
+    using Key = EventKeyboard::KeyCode;
+    auto* keyboard = EventListenerKeyboard::create();
+    keyboard->onKeyPressed = [this](Key key, Event*) {
+        if (!snapshot_ || !connected_ || !keys_.insert(key).second) return;
+        const auto phase = snapshot_->phase;
+        if (key == Key::KEY_ESCAPE && (phase == Phase::Playing || phase == Phase::Paused))
+            Send("pause", phase == Phase::Playing);
+        else if ((key == Key::KEY_E || key == Key::KEY_SPACE) && phase == Phase::Playing)
+            Send("interact");
+        else if (key == Key::KEY_R && mode_ != PlayMode::Guest &&
+                 (phase == Phase::Paused || phase == Phase::Finished))
+            Send("restart");
+    };
+    keyboard->onKeyReleased = [this](Key key, Event*) { keys_.erase(key); };
+    _eventDispatcher->addEventListenerWithSceneGraphPriority(keyboard, this);
+    auto* focus = EventListenerCustom::create(GLViewImpl::EVENT_WINDOW_UNFOCUSED,
+                                              [this](EventCustom*) { PauseFromLifecycle(); });
+    _eventDispatcher->addEventListenerWithSceneGraphPriority(focus, this);
+#else
+    Text(this, "左下移动  /  右下交互", 374, 57, 20, paper);
     joystick_base_ = DrawNode::create();
     joystick_base_->drawSolidCircle({103, 75}, 64, 0, 48, Color4F(0.38F, 0.39F, 0.41F, 0.36F));
     addChild(joystick_base_, 5);
@@ -233,35 +230,117 @@ void KitchenScene::BuildInterface() {
     joystick->onTouchEnded = end;
     joystick->onTouchCancelled = end;
     _eventDispatcher->addEventListenerWithSceneGraphPriority(joystick, this);
+#endif
+}
+
+void KitchenScene::ResetInput() {
+    keys_.clear();
+    joystick_direction_ = Vec2::ZERO;
+    joystick_touch_id_ = -1;
+    if (joystick_stick_) joystick_stick_->setPosition({103, 75});
+    last_sent_direction_ = {999, 999};
+    resend_timer_ = 0;
 }
 
 void KitchenScene::RebuildMap() {
-    if (!snapshot_) return;
-    const KitchenLevel level = BuildLevel(snapshot_->level_id);
     static_map_->removeAllChildren();
-    Panel(static_map_, world_origin_.x - 9, world_origin_.y - 9, level.world_size.x * world_scale_ + 18,
-          level.world_size.y * world_scale_ + 18, Color4F(0.38F, 0.28F, 0.21F, 1));
-    Panel(static_map_, world_origin_.x, world_origin_.y, level.world_size.x * world_scale_,
-          level.world_size.y * world_scale_, Color4F(0.98F, 0.94F, 0.82F, 1));
-    for (const kitchen::Rect& wall : level.walls) {
-        const Vec2 origin(world_origin_.x + (wall.center.x - wall.half_size.x) * world_scale_,
-                          world_origin_.y + (wall.center.y - wall.half_size.y) * world_scale_);
-        Panel(static_map_, origin.x, origin.y, wall.half_size.x * 2 * world_scale_,
-              wall.half_size.y * 2 * world_scale_, Color4F(0.68F, 0.52F, 0.39F, 1),
-              Color4F(0.42F, 0.33F, 0.25F, 1));
-    }
-    for (const Station& station : snapshot_->stations) {
-        const Vec2 location(world_origin_.x + station.center.x * world_scale_,
-                            world_origin_.y + station.center.y * world_scale_);
-        const float width = station.half_size.x * 2 * world_scale_;
-        const float height = station.half_size.y * 2 * world_scale_;
-        Panel(static_map_, location.x - width / 2, location.y - height / 2, width, height,
-              station_color(station.type), Color4F(0.36F, 0.31F, 0.26F, 1));
-        Text(static_map_, station_mark(station.type), location.x, location.y + 5, 27, Color3B::WHITE);
-        Text(static_map_, StationName(station.type), location.x, location.y + height / 2 + 12, 16,
-             Color3B(86, 66, 50));
-    }
+    DrawKitchen(static_map_, BuildLevel(snapshot_->level_id), world_origin_, world_scale_);
     rendered_level_ = snapshot_->level_id;
+}
+
+void KitchenScene::UpdateOrders(const GameSnapshot& state) {
+    for (size_t i = 0; i < tickets_.size(); ++i) {
+        auto& ticket = tickets_[i];
+        ticket.root->setVisible(i < state.orders.size());
+        if (i >= state.orders.size()) continue;
+        const auto& order = state.orders[i];
+        const auto& recipe = RecipeBook::Get(order.recipe);
+        const bool urgent = order.remaining_seconds < 12;
+        const Color3B color = urgent ? Color3B(182, 49, 32) : Color3B(37, 113, 92);
+        ticket.name->setString(recipe.name);
+        ticket.time->setString((urgent ? "! " : "") + format_time(order.remaining_seconds));
+        ticket.time->setTextColor(Color4B(color));
+        ticket.brief->setString(recipe.brief);
+        ticket.points->setString("#" + std::to_string(order.id) + "     +" +
+                                 std::to_string(recipe.points) + " 分");
+        const float ratio = std::clamp(order.remaining_seconds / order.initial_seconds, 0.F, 1.F);
+        ticket.progress->clear();
+        ticket.progress->drawSolidRect({0, 0}, {217 * ratio, 6}, Color4F(color));
+    }
+}
+
+void KitchenScene::UpdateChefs(float dt) {
+    if (!snapshot_) return;
+    const bool playing = snapshot_->phase == Phase::Playing;
+    for (size_t i = 0; i < avatars_.size(); ++i) {
+        auto& a = avatars_[i];
+        const bool visible = playing && i < snapshot_->players.size();
+        a.chef->setVisible(visible);
+        a.shadow->setVisible(visible);
+        a.tag->setVisible(visible && mode_ != PlayMode::Solo);
+        if (!visible) continue;
+        const Player& player = snapshot_->players[i];
+        const Vec2 p = world_origin_ + Vec2(player.position.x, player.position.y) * world_scale_;
+        a.shadow->setPosition(p - Vec2(0, 10));
+        a.chef->setPosition(p + Vec2(0, 10));
+        a.chef->Pose(dt, {player.direction.x, player.direction.y}, player.held_item.has_value());
+        a.tag->setPosition(p - Vec2(0, 26));
+        a.tag->setString(!player.connected ? "离线" : player.id == player_id_ ? "你" : "伙伴");
+    }
+}
+
+void KitchenScene::UpdateStations(const GameSnapshot& state, const Player* mine) {
+    dynamic_map_->removeAllChildren();
+    const Station* nearest = nullptr;
+    float best = std::numeric_limits<float>::max();
+    for (const auto& station : state.stations) {
+        const Vec2 p = world_origin_ + Vec2(station.center.x, station.center.y) * world_scale_;
+        if (mine && mine->connected) {
+            const float dx = std::max(std::abs(mine->position.x - station.center.x) - station.half_size.x, 0.F);
+            const float dy = std::max(std::abs(mine->position.y - station.center.y) - station.half_size.y, 0.F);
+            const float distance = DistanceSquared(mine->position, station.center);
+            constexpr float range = kInteractRange - 24.F;
+            if (dx * dx + dy * dy <= range * range && distance <= best) {
+                nearest = &station;
+                best = distance;
+            }
+        }
+        if (!station.item) continue;
+        const auto& item = *station.item;
+        const bool stove = station.type == StationType::Stove;
+        const bool cutting = station.type == StationType::CuttingBoard;
+        const bool hot = stove && item.heat == HeatState::Cooked;
+        const float duration = cutting ? kCutSeconds : kCookSeconds;
+        const float ratio = hot ? (kBurnSeconds - station.elapsed) / (kBurnSeconds - kCookSeconds)
+                                : station.elapsed / duration;
+        const Color4F color = item.IsBurnt() || hot ? Color4F(.84F, .18F, .11F, 1)
+                                                    : Color4F(.09F, .38F, .33F, 1);
+        std::string caption = DescribeItem(&item);
+        if (stove || cutting) {
+            caption = IngredientName(item.ingredient);
+            if (item.IsBurnt()) caption += " 已焦";
+            else if (hot) caption += " 快取 " + std::to_string(static_cast<int>(std::ceil(kBurnSeconds - station.elapsed)));
+            else caption += cutting ? (item.chopped ? " 已切" : " 切配") : " 加热";
+        }
+        const float y = p.y + (station.center.y > 430 ? 8.F : 0.F);
+        const float w = cutting || stove ? 98.F : 128.F;
+        Panel(dynamic_map_, p.x - w/2, y - 15, w, 30, color);
+        auto* label = Text(dynamic_map_, caption, p.x, y, 15, Color3B::WHITE);
+        if (label->getContentSize().width > w - 6) label->setScale((w - 6) / label->getContentSize().width);
+        if ((cutting || stove) && !item.IsBurnt())
+            Panel(dynamic_map_, p.x - w/2, y + 15, w * std::clamp(ratio, 0.F, 1.F), 5,
+                  Color4F(1, .79F, .24F, 1));
+    }
+    hint_->setString(nearest ? "当前工位   " + StationName(nearest->type) : "靠近工位进行操作");
+    if (!nearest) return;
+    const Vec2 p = world_origin_ + Vec2(nearest->center.x, nearest->center.y) * world_scale_;
+    const Vec2 r = Vec2(nearest->half_size.x, nearest->half_size.y) * world_scale_ + Vec2(5, 6);
+    auto* ring = DrawNode::create();
+    dynamic_map_->addChild(ring, -1);
+    for (float s : {-1.F, 1.F}) {
+        ring->drawSegment(p + Vec2(-r.x, s*r.y), p + Vec2(r.x, s*r.y), 2, Color4F(1, .41F, .04F, 1));
+        ring->drawSegment(p + Vec2(s*r.x, -r.y), p + Vec2(s*r.x, r.y), 2, Color4F(1, .41F, .04F, 1));
+    }
 }
 
 void KitchenScene::RefreshView() {
@@ -276,90 +355,19 @@ void KitchenScene::RefreshView() {
     time_label_->setTextColor(state.remaining_seconds < 30 ? Color4B(255, 130, 103, 255)
                                                            : Color4B::WHITE);
     role_label_->setString(mode_ == PlayMode::Solo ? "单人主厨" : player_id_ == 0 ? "P1 房主（蓝色）" : "P2 伙伴（橙色）");
-    orders_root_->removeAllChildren();
-    for (size_t i = 0; i < state.orders.size(); ++i) {
-        const Order& order = state.orders[i];
-        const float x = 260 + i * 222;
-        const bool expiring = order.remaining_seconds < 12;
-        Panel(orders_root_, x, 611, 211, 100, Color4F(1, 0.97F, 0.9F, 1));
-        Panel(orders_root_, x, 611, 6, 100, Color4F(expiring ? 0.85F : 0.36F,
-                                                   expiring ? 0.27F : 0.65F, 0.22F, 1));
-        const Recipe& recipe = RecipeBook::Get(order.recipe);
-        Text(orders_root_, recipe.name, x + 14, 688, 21, Color3B(102, 62, 43), TextHAlignment::LEFT);
-        Text(orders_root_, format_time(order.remaining_seconds), x + 198, 688, 20,
-             expiring ? Color3B(202, 64, 46) : Color3B(54, 118, 91), TextHAlignment::RIGHT);
-        // PDF: order cards must expose the ingredients and the required processing.
-        Label* brief = Text(orders_root_, recipe.brief, x + 14, 659, 13,
-                           Color3B(116, 96, 79), TextHAlignment::LEFT);
-        brief->setDimensions(184, 32);
-        brief->setLineHeight(16);
-        Text(orders_root_, "#" + std::to_string(order.id) + " / " +
-             std::to_string(recipe.points) + "分", x + 14, 630, 15,
-             Color3B(122, 109, 95), TextHAlignment::LEFT);
-    }
+    UpdateOrders(state);
     const auto mine = std::find_if(state.players.begin(), state.players.end(),
                                    [this](const Player& player) { return player.id == player_id_; });
     held_label_->setString(mine == state.players.end() ? "等待恢复席位" : DescribeItem(
         mine->held_item.has_value() ? &*mine->held_item : nullptr));
-    dynamic_map_->removeAllChildren();
-    Vec2 nearest_hint;
-    float nearest_distance = 99999;
-    if (mine != state.players.end()) {
-        for (const Station& station : state.stations) {
-            const Vec2 location(world_origin_.x + station.center.x * world_scale_,
-                                world_origin_.y + station.center.y * world_scale_);
-            const float width = station.half_size.x * 2 * world_scale_;
-            const float height = station.half_size.y * 2 * world_scale_;
-            if (station.item.has_value()) {
-                Label* content = Text(dynamic_map_, DescribeItem(&*station.item), location.x,
-                                      location.y - height / 2 + 13, 13,
-                                      station.item->IsBurnt() ? Color3B(255, 110, 82) : Color3B::WHITE);
-                content->setDimensions(width + 24, 30);
-            }
-            if ((station.type == StationType::CuttingBoard || station.type == StationType::Stove) &&
-                station.item.has_value()) {
-                float maximum = kCookSeconds;
-                if (station.type == StationType::CuttingBoard) maximum = kCutSeconds;
-                else if (station.item->heat == HeatState::Cooked ||
-                         station.elapsed >= kCookSeconds) maximum = kBurnSeconds;
-                const float ratio = std::clamp(station.elapsed / maximum, 0.0F, 1.0F);
-                const float bar_x = location.x - width / 2 + 4;
-                Panel(dynamic_map_, bar_x, location.y + height / 2 + 1, width - 8, 7, Color4F(0.18F, 0.19F, 0.2F, 1));
-                Panel(dynamic_map_, bar_x, location.y + height / 2 + 1, (width - 8) * ratio, 7,
-                      Color4F(station.item->IsBurnt() ? 0.9F : 1.0F, station.item->IsBurnt() ? 0.2F : 0.75F, 0.22F, 1));
-            }
-            if (mine->connected) {
-                const float dx = std::max(std::abs(mine->position.x - station.center.x) - station.half_size.x, 0.0F);
-                const float dy = std::max(std::abs(mine->position.y - station.center.y) - station.half_size.y, 0.0F);
-                const float distance = dx * dx + dy * dy;
-                if (distance <= 42 * 42 && distance < nearest_distance) {
-                    nearest_distance = distance;
-                    nearest_hint = location;
-                    DrawNode* outline = DrawNode::create();
-                    const cocos2d::Rect frame(location.x - width / 2 - 4, location.y - height / 2 - 4,
-                                             width + 8, height + 8);
-                    outline->drawRect(frame.origin, frame.origin + frame.size, Color4F(1, 0.88F, 0.20F, 1));
-                    dynamic_map_->addChild(outline);
-                }
-            }
-        }
+    UpdateStations(state, mine == state.players.end() ? nullptr : &*mine);
+    if (!state.event_log.empty() && notification_time_ <= 0) {
+        std::string message = state.event_log.back();
+        const std::string hostPrefix = "房主：";
+        if (mode_ == PlayMode::Solo && message.compare(0, hostPrefix.size(), hostPrefix) == 0)
+            message.erase(0, hostPrefix.size());
+        event_label_->setString(message);
     }
-    for (const Player& player : state.players) {
-        const Vec2 position(world_origin_.x + player.position.x * world_scale_,
-                            world_origin_.y + player.position.y * world_scale_);
-        DrawNode* chef = DrawNode::create();
-        const Color4F color = player.id == 0 ? Color4F(0.22F, 0.51F, 0.78F, 1)
-                                              : Color4F(0.92F, 0.49F, 0.22F, 1);
-        chef->drawSolidCircle(position, 17, 0, 32, color);
-        chef->drawSolidCircle(position + Vec2(0, 19), 10, 0, 32, Color4F(0.95F, 0.80F, 0.63F, 1));
-        chef->drawSolidRect(position + Vec2(-12, 29), position + Vec2(12, 26), Color4F::WHITE);
-        chef->drawSolidRect(position + Vec2(-9, 31), position + Vec2(9, 38), Color4F::WHITE);
-        if (!player.connected) chef->drawCircle(position, 22, 0, 32, false, Color4F(0.9F, 0.2F, 0.17F, 1));
-        dynamic_map_->addChild(chef);
-        Text(dynamic_map_, player.id == player_id_ ? "你" : player.name, position.x, position.y - 26, 16,
-             player.connected ? Color3B(72, 58, 47) : Color3B(200, 65, 48));
-    }
-    if (!state.event_log.empty()) event_label_->setString(state.event_log.back());
     RefreshConnectionControls();
     RefreshNetworkStatus();
     RefreshPhaseOverlay();
@@ -383,8 +391,9 @@ void KitchenScene::RefreshConnectionControls() {
 void KitchenScene::RefreshNetworkStatus() {
     if (network_label_ == nullptr) return;
     RefreshConnectionControls();
-    if (mode_ == PlayMode::Solo) network_label_->setString("单人营业\n可直接开始");
-    else if (mode_ == PlayMode::Host) network_label_->setString("局域网房主\n" + local_ip_ + " : 47077");
+    if (mode_ == PlayMode::Solo) {
+        network_label_->setString(requested_level_ == LevelId::SunnyKitchen ? "01   阳光小厨" : "02   环岛餐厅");
+    } else if (mode_ == PlayMode::Host) network_label_->setString("局域网房主\n" + local_ip_ + " : 47077");
     else if (connected_) network_label_->setString("已连接 " + host_address_ + "\n延迟 " +
             (latency_ms_ < 0 ? "测量中" : std::to_string(latency_ms_) + " ms"));
     else if (reconnect_expired_) network_label_->setString("连接中断\n席位保留期已过，请返回菜单重新加入");
@@ -396,17 +405,18 @@ void KitchenScene::RefreshNetworkStatus() {
 void KitchenScene::RefreshPhaseOverlay() {
     if (!snapshot_) return;
     const Phase phase = snapshot_->phase;
-    if (rendered_phase_.has_value() && *rendered_phase_ == phase) {
-        if (phase == Phase::Lobby && modal_detail_ != nullptr) {
-            std::string detail;
-            for (const Player& player : snapshot_->players) {
-                detail += player.name + (player.connected ? "（在线）" : "（离线）") +
-                          (player.ready ? " 已准备\n" : " 未准备\n");
-            }
-            if (mode_ == PlayMode::Host) detail += "伙伴输入 " + local_ip_ + " 加入，端口 47077";
-            else if (mode_ == PlayMode::Guest) detail += "等待双方准备，由房主开始";
-            modal_detail_->setString(detail);
+    auto refreshLobby = [this] {
+        std::string detail;
+        for (const Player& player : snapshot_->players) {
+            detail += player.name + (player.connected ? "（在线）" : "（离线）") +
+                      (player.ready ? " 已准备\n" : " 未准备\n");
         }
+        if (mode_ == PlayMode::Host) detail += "房主地址  " + local_ip_ + "    端口 47077";
+        else detail += "等待双方准备，由房主开始";
+        modal_detail_->setString(detail);
+    };
+    if (rendered_phase_ == phase) {
+        if (phase == Phase::Lobby) refreshLobby();
         return;
     }
     if (modal_ != nullptr) modal_->removeFromParent();
@@ -415,7 +425,9 @@ void KitchenScene::RefreshPhaseOverlay() {
     modal_detail_ = nullptr;
     lobby_ready_ = nullptr;
     lobby_start_ = nullptr;
+    ResetInput();
     rendered_phase_ = phase;
+    UpdateChefs(0);
     if (phase == Phase::Playing) return;
     AddModalShield(modal_, Color4B(33, 30, 27, phase == Phase::Lobby ? 115 : 190));
     Panel(modal_, 292, 128, 696, 486, Color4F(1.0F, 0.98F, 0.92F, 1));
@@ -424,7 +436,8 @@ void KitchenScene::RefreshPhaseOverlay() {
         // lobby title must come from the authoritative snapshot, not the request.
         Text(modal_, snapshot_->level_id == LevelId::SunnyKitchen ? "阳光小厨 · 营业准备" : "环岛餐厅 · 营业准备",
              640, 568, 35);
-        modal_detail_ = Text(modal_, "", 640, 469, 24);
+        modal_detail_ = Text(modal_, "", 640, 469, 22);
+        refreshLobby();
         lobby_ready_ = Button::Create("准备 / 取消准备", {380, 301}, {246, 67}, [this] {
             bool ready = false;
             if (snapshot_) {
@@ -442,7 +455,7 @@ void KitchenScene::RefreshPhaseOverlay() {
         } else {
             Text(modal_, "等待房主开始营业", 776, 334, 21, Color3B(120, 104, 87));
         }
-        Button* back = Button::Create("返回菜单", {515, 184}, {250, 55}, [this] { ReturnToMenu(false); },
+        Button* back = Button::Create("返回菜单", {515, 184}, {250, 55}, [this] { ReturnToMenu(); },
                                        Color3B(111, 108, 99));
         modal_->addChild(back, 25);
     } else if (phase == Phase::Paused) {
@@ -453,8 +466,9 @@ void KitchenScene::RefreshPhaseOverlay() {
         modal_->addChild(resume, 25);
         Button* restart = Button::Create("重新开始", {655, 335}, {245, 68}, [this] { Send("restart"); },
                                           Color3B(191, 96, 55));
+        restart->setVisible(mode_ != PlayMode::Guest);
         modal_->addChild(restart, 25);
-        Button* back = Button::Create("返回菜单", {515, 191}, {250, 56}, [this] { ReturnToMenu(false); },
+        Button* back = Button::Create("返回菜单", {515, 191}, {250, 56}, [this] { ReturnToMenu(); },
                                        Color3B(111, 108, 99));
         modal_->addChild(back, 25);
     } else {
@@ -465,8 +479,9 @@ void KitchenScene::RefreshPhaseOverlay() {
         Text(modal_, "已完成一局，可以重新挑战或选择其他厨房", 640, 397, 21, Color3B(115, 99, 80));
         Button* restart = Button::Create("再来一局", {373, 277}, {245, 68}, [this] { Send("restart"); },
                                           Color3B(66, 134, 109));
+        restart->setVisible(mode_ != PlayMode::Guest);
         modal_->addChild(restart, 25);
-        Button* back = Button::Create("返回菜单", {655, 277}, {245, 68}, [this] { ReturnToMenu(false); },
+        Button* back = Button::Create("返回菜单", {655, 277}, {245, 68}, [this] { ReturnToMenu(); },
                                        Color3B(191, 96, 55));
         modal_->addChild(back, 25);
     }
@@ -485,16 +500,23 @@ ActionResult KitchenScene::Send(const std::string& action, bool flag, float x, f
     }
     if (room_ == nullptr) return ActionResult::Reject(RejectCode::WrongPhase, "房间正在初始化");
     const ActionResult result = room_->Apply(player_id_, command);
-    Notify(result.message);
+    if (!result.accepted) Notify(result.message);
     snapshot_ = room_->Snapshot();
     last_rendered_revision_ = snapshot_->revision;
+    if (action == "interact" && result.accepted) notification_time_ = 0;
+    if (action == "restart" && result.accepted && mode_ == PlayMode::Solo) {
+        ResetInput();
+        notification_time_ = 0;
+        return Send("start");
+    }
     RefreshView();
     return result;
 }
 
 void KitchenScene::SendMovement(const Vec2& direction, bool force) {
     if (!force && (direction - last_sent_direction_).lengthSquared() < 0.005F) return;
-    if (resend_timer_ > 0 && !force) return;
+    // Only analog input needs throttling. Keyboard changes are already deduplicated.
+    if (joystick_touch_id_ >= 0 && resend_timer_ > 0 && !force) return;
     resend_timer_ = 0.06F;
     last_sent_direction_ = direction;
     if (!snapshot_ || snapshot_->phase != Phase::Playing) return;
@@ -503,7 +525,10 @@ void KitchenScene::SendMovement(const Vec2& direction, bool force) {
 }
 
 void KitchenScene::Notify(const std::string& text) {
-    if (event_label_ != nullptr && !text.empty() && text != "操作成功") event_label_->setString(text);
+    if (event_label_ != nullptr && !text.empty() && text != "操作成功") {
+        notification_time_ = 2.F;
+        event_label_->setString(text);
+    }
 }
 
 void KitchenScene::OnServerMessage(const Json& value) {
@@ -516,8 +541,8 @@ void KitchenScene::OnServerMessage(const Json& value) {
             token_ = value.at("token").get<std::string>();
             player_id_ = value.at("player_id").get<int>();
             connected_ = true;
-            UserDefault::getInstance()->setStringForKey("lan_reconnect_token", token_);
-            UserDefault::getInstance()->setStringForKey("lan_last_host", host_address_);
+            SaveSetting("lan_reconnect_token", token_);
+            SaveSetting("lan_last_host", host_address_);
             snapshot_ = SnapshotFromJson(value.at("state").at("snapshot"));
             // A fresh scene or a restarted app counts from 1 again, so continue
             // above the seat's last consumed sequence reported by the host.
@@ -525,7 +550,8 @@ void KitchenScene::OnServerMessage(const Json& value) {
             reconnect_seconds_ = 0.0F;
             reconnect_expired_ = false;
             last_rendered_revision_ = UINT64_MAX;
-            Notify(value.value("message", "已加入"));
+            Notify(UserDefault::getInstance() ? value.value("message", "已加入")
+                                              : "已加入。本地设置不可写，退出程序后需重新加入");
         } else if (type == "snapshot") {
             GameSnapshot incoming = SnapshotFromJson(value.at("snapshot"));
             if (!snapshot_ || incoming.revision >= snapshot_->revision) {
@@ -574,6 +600,7 @@ void KitchenScene::update(float delta_seconds) {
                     reconnect_expired_ = false;
                 }
                 connected_ = false;
+                ResetInput();
             }
             Notify(error);
         }
@@ -590,7 +617,17 @@ void KitchenScene::update(float delta_seconds) {
             snapshot_ = room_->Snapshot();
         }
     }
-    SendMovement(joystick_direction_);
+    notification_time_ = std::max(0.F, notification_time_ - delta_seconds);
+    UpdateChefs(delta_seconds);
+    if (snapshot_ && snapshot_->phase == Phase::Playing && connected_) {
+        using Key = EventKeyboard::KeyCode;
+        const auto held = [this](Key a, Key b) { return keys_.count(a) || keys_.count(b) ? 1.F : 0.F; };
+        Vec2 direction(held(Key::KEY_D, Key::KEY_RIGHT_ARROW) - held(Key::KEY_A, Key::KEY_LEFT_ARROW),
+                       held(Key::KEY_W, Key::KEY_UP_ARROW) - held(Key::KEY_S, Key::KEY_DOWN_ARROW));
+        if (direction.isZero()) direction = joystick_direction_;
+        if (direction.lengthSquared() > 1) direction.normalize();
+        SendMovement(direction, direction.isZero() && !last_sent_direction_.isZero());
+    }
     refresh_timer_ += delta_seconds;
     if (refresh_timer_ >= 0.075F) {
         if (mode_ == PlayMode::Host) transport_.BroadcastSnapshots();
@@ -607,6 +644,7 @@ void KitchenScene::update(float delta_seconds) {
 }
 
 void KitchenScene::PauseFromLifecycle() {
+    ResetInput();
     SendMovement(Vec2::ZERO, true);
     if (mode_ != PlayMode::Guest && room_ != nullptr && snapshot_ && snapshot_->phase == Phase::Playing) {
         Send("pause", true);
@@ -614,10 +652,7 @@ void KitchenScene::PauseFromLifecycle() {
     }
 }
 
-void KitchenScene::ReturnToMenu(bool clear_saved_session) {
-    if (clear_saved_session || mode_ != PlayMode::Guest) {
-        UserDefault::getInstance()->setStringForKey("lan_reconnect_token", "");
-    }
+void KitchenScene::ReturnToMenu() {
     transport_.Stop();
     Director::getInstance()->replaceScene(MainScene::Create());
 }

@@ -5,6 +5,8 @@
 
 namespace kitchen::ui {
 
+class Chef3D;
+
 class MainScene : public cocos2d::Scene {
 public:
     static cocos2d::Scene* Create();
@@ -15,7 +17,9 @@ private:
     void ShowJoinDialog();
     void ShowHelp();
     void Start(LevelId level, bool coop);
-    cocos2d::Label* saved_session_label_{nullptr};
+    void CloseDialog();
+    Chef3D* hero_{};
+    cocos2d::Node* dialog_{};
 };
 
 }  // namespace kitchen::ui
