@@ -22,7 +22,7 @@ struct ActionResult {
 
 class GameSession {
 public:
-    explicit GameSession(LevelId level_id, int player_count = 1);
+    explicit GameSession(LevelId level_id, int player_count = 1, bool anniversary = false);
 
     void Reset();
     ActionResult SetReady(int player_id, bool ready);
@@ -37,6 +37,8 @@ public:
     Phase phase() const { return phase_; }
     int score() const { return score_; }
     bool won() const { return score_ >= level_.target_score; }
+    bool anniversary() const { return level_.anniversary; }
+    bool spring_season() const { return level_.spring_season; }
     uint64_t revision() const { return revision_; }
     float remaining_seconds() const { return remaining_seconds_; }
     const std::vector<Player>& players() const { return players_; }

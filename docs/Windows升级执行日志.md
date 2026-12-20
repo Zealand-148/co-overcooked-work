@@ -24,7 +24,7 @@
 - MSVC x64 原生测试在改动前后均为 **92 assertions passed**，覆盖做菜、计时、边界、协议、并发和本机 TCP 断线重连。
 - Win32 Release 启用 `STOVE_DESKTOP_SMOKE`。模拟点击和键盘输入，按规则步长加速推进关卡，不修改分数、物品或订单。检查 13 个可见文本，回调确认 13 张截图保存成功。构建目录和运行包分别运行通过。
 - 主菜单、营业指南、阳光小厨、越界交互反馈、暂停、重开、切配、熟食提醒、正确交付、超时结算、环岛餐厅、加入房间、建房大厅均有截图。大厅可能含本机 IP，仓库只保留以下五张代表图。
-- [菜单](screens/menu.png) · [炉灶快取](screens/cooked.png) · [交付后补单](screens/served.png) · [结算](screens/result.png) · [环岛餐厅](screens/island.png)
+- 2026-12-20 说明：同济菜单重做后，当轮的 `cooked` / `served` / `result` 三张旧界面截图已由新截图替换，现存代表图为 `menu` `guide` `versions` `pause` `sunny` `island` `nightmarket` `jiading` `sakura` `sakura-anniversary`，见 [screens](screens/)。
 - 出餐时订单 #1 消失、#2 和 #3 保留、#4 补入。演示局最终为 100 / 400，验证未达标结算。未在图形端打通达标局。未重建 Android APK，未做两台物理设备联机测试。
 
 ## 后续优化顺序
@@ -35,3 +35,30 @@
 4. **维护性** 把高亮和实际交互共用的最近工位选择逻辑提取到规则层，测试两个工位等距、刚好可达和断线三种情况。复用工位动态标签，降低持续加工时的节点分配。
 
 构建、启动和测试命令见 [README](../README.md)。[AI 记录](../ai-logs/S2/2026-12-19-windows-kitchen.md) 是本轮摘要，课程提交时还需附完整会话。
+
+---
+
+2026-12-20 · 基线 PR #1 `feat/s2-windows-kitchen` @ `4269a9c` · 主题：同济菜单三代并排
+
+## 本轮改动
+
+| 模块 | 改动 |
+| --- | --- |
+| 规则层 | `GameTypes.h` 扩到 5 关 / 15 食材 / 26 工位 / 14 道菜，`Order` 与 `Item` 增加 `contributors[2]`，`GameSession` 增加 `anniversary` 与同舟共济 +20%；`KitchenMap` 五个窗口（学苑 / 西苑 / 夜宵档 / 嘉定 / 樱花），`LevelForSession` 处理校庆日 1907（目标 +15%、订单 ×0.8） |
+| 协议层 | `kProtocolVersion` 升到 2，快照增加 `anniversary`、`contributors`、新枚举 |
+| 表现层 | 新增 `TongjiTheme.h`；`MainScene` 重做为「同济樱花食堂窗口」：五张食堂卡、v1/v2/v3 页签与角标、三代并排对比弹窗、校庆日开关、14 道菜营业指南；`KitchenScene` 重做 HUD、事件栏与暂停/结算弹窗；`Widgets` 增加 `TextBlock`，按钮字号下限 12 → 13 px |
+| 测试 | `tests/GameTests.cpp` 13 组 866 项断言；`tests/DesktopSmoke.cpp` 重写为 17 个截图点 |
+
+## 验证证据
+
+- 原生测试：`866 assertions passed`（13 组：五关出餐链路、碰撞、同舟共济、校庆日、樱花季、协议 v2、回环联机与重连）。
+- Win32 Release 构建通过（VS 2026、Win32、MSVC 14.52，`-DSTOVE_DESKTOP_SMOKE=ON`）。
+- `--smoke-test`：17 个截图点全部走到，日志无 `missing`（全部界面文字断言通过），但本机引擎内置截图回调 17 张全部 `failed`，引擎打印 `ProgramGL::compileProgram: failed to link program`。改用外部 Win32 `PrintWindow` 驱动实机跑完整流程，得到 15 张 1280×720 截图，逐张 OCR 核对状态与文案。
+- 首轮真实截图评审修复 3 处：① 右侧事件栏 19 px / 210 px 宽会把「营业」「时间」等词拆行，改为在规则层事件文案里按语义断行；② 三代对比弹窗三列按菜名、食材、价格手工断行（原会把「糯米粉」折成「糯米 / 米粉」）；③ 营业指南右栏同样手工断行（原拆开「在线」「令牌」「磨浆 3s」），并把最小按钮字号提到 13 px、卡片副文案 12 → 13 px。修复后重新构建、重新截图、重新 OCR，全部通过。
+- 代表截图见 [screens](screens/)：`menu` `guide` `versions` `pause` `sunny` `island` `nightmarket` `jiading` `sakura` `sakura-anniversary`。`lobby` 含本机 IP，未入库。
+
+## 尚未验证
+
+- 本机 OpenGL 驱动下引擎内置 `captureScreen` 不可用，`--smoke-test` 的截图分支未在本机通过；文字断言分支已通过。
+- 未重建 Android APK，未做两台物理设备联机回归（回环 TCP 测试通过）。
+- 出餐全流程仍以原生测试 + 外部驱动截图为证据，未录屏。

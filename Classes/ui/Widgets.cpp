@@ -1,5 +1,6 @@
 #include "Widgets.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <map>
 #if CC_TARGET_PLATFORM == CC_PLATFORM_WIN32
@@ -27,6 +28,25 @@ cocos2d::Label* Text(cocos2d::Node* parent, const std::string& text, float x, fl
     label->setAlignment(alignment, cocos2d::TextVAlignment::CENTER);
     if (alignment == cocos2d::TextHAlignment::LEFT) label->setAnchorPoint({0, 0.5F});
     if (alignment == cocos2d::TextHAlignment::RIGHT) label->setAnchorPoint({1, 0.5F});
+    parent->addChild(label, 5);
+    return label;
+}
+
+cocos2d::Label* TextBlock(cocos2d::Node* parent, const std::string& text, float x, float top_y,
+                          float width, float size, cocos2d::Color3B color, float line_height) {
+#if CC_TARGET_PLATFORM == CC_PLATFORM_WIN32
+    constexpr auto font = "Microsoft YaHei";
+#else
+    constexpr auto font = "sans-serif";
+#endif
+    auto* label = cocos2d::Label::createWithSystemFont(text, font, size);
+    label->setTextColor(cocos2d::Color4B(color));
+    label->setAnchorPoint({0, 1});
+    label->setPosition({x, top_y});
+    label->setHorizontalAlignment(cocos2d::TextHAlignment::LEFT);
+    label->setVerticalAlignment(cocos2d::TextVAlignment::TOP);
+    label->setDimensions(width, 560);
+    if (line_height > 0) label->setLineHeight(line_height);
     parent->addChild(label, 5);
     return label;
 }
@@ -60,8 +80,10 @@ bool Button::Init(const std::string& text, const cocos2d::Vec2& position, const 
     setPosition(position);
     setAnchorPoint({0, 0});
     callback_ = std::move(callback);
-    label_ = Text(this, text, size.width / 2, size.height / 2, std::min(26.0F, size.height * 0.40F),
-                      cocos2d::Color3B::WHITE);
+    // 0.44 keeps the smallest buttons (30 px card CTAs) at ~13 px instead of 12,
+    // which is the floor for comfortable CJK reading at 1280x720.
+    label_ = Text(this, text, size.width / 2, size.height / 2,
+                  std::clamp(size.height * 0.44F, 13.0F, 26.0F), cocos2d::Color3B::WHITE);
     cocos2d::EventListenerTouchOneByOne* listener = cocos2d::EventListenerTouchOneByOne::create();
     listener->setSwallowTouches(true);
     listener->onTouchBegan = [this](cocos2d::Touch* touch, cocos2d::Event*) {
@@ -95,6 +117,11 @@ bool Button::Init(const std::string& text, const cocos2d::Vec2& position, const 
 
 void Button::SetText(const std::string& text) { label_->setString(text); }
 
+void Button::SetColor(const cocos2d::Color3B& color) {
+    setColor(color);
+    setOpacity(255);
+}
+
 void AddModalShield(cocos2d::Node* parent, const cocos2d::Color4B& color) {
     cocos2d::LayerColor* shield = cocos2d::LayerColor::create(color, 1280, 720);
     shield->setPosition({0, 0});
@@ -108,16 +135,28 @@ void AddModalShield(cocos2d::Node* parent, const cocos2d::Color4B& color) {
 std::string DescribeItem(const Item* item) {
     if (item == nullptr) return "空手";
     if (item->kind == ItemKind::Plate) return RecipeBook::PlateDescription(*item);
+    if (item->ingredient == Ingredient::Soybean && item->heat == HeatState::Cooked) return "豆浆";
     std::string text = IngredientName(item->ingredient);
-    text += item->chopped ? "（已切）" : "（未切）";
-    if (item->heat != HeatState::Raw) text += HeatName(item->heat);
+    if (item->ingredient == Ingredient::PorkChop) {
+        text += item->chopped ? "（已腌）" : "（未腌）";
+    } else if (IngredientNeedsPrep(item->ingredient)) {
+        text += item->chopped ? "（已切）" : "（未切）";
+    }
+    if (item->heat == HeatState::Cooked) text += " · 熟";
+    else if (item->heat == HeatState::Burnt) text += " · 焦";
     return text;
 }
 
 std::string StationHint(StationType type) {
     switch (type) {
         case StationType::CuttingBoard: return "切菜中";
+        case StationType::Marinate: return "腌制中";
         case StationType::Stove: return "加热中";
+        case StationType::Fryer: return "煎炸中";
+        case StationType::Braiser: return "炖煮中";
+        case StationType::Steamer: return "蒸制中";
+        case StationType::NoodlePot: return "煮面中";
+        case StationType::SoyMilkMachine: return "磨浆中";
         case StationType::Serving: return "交餐";
         case StationType::Assembly: return "合并";
         case StationType::Trash: return "丢弃";

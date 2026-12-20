@@ -12,6 +12,9 @@ struct Recipe {
     std::string instructions;
     // Short ingredient + process summary shown directly on each order card.
     std::string brief;
+    // Preferred order countdown in seconds. 0 means the level default applies;
+    // a level may shorten it further (for example the 35 s night market).
+    float order_seconds{0.0F};
 };
 
 class RecipeBook {
