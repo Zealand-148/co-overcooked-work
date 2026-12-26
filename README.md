@@ -1,164 +1,134 @@
-# 灶台小队 StoveSquad（选题二：限时餐厅）
+# 灶台小队 · 同济校园食堂
 
-基于 **Cocos2d-x 4.0 + C++17** 的安卓手机游戏，实现《2026 年程序设计范式期末项目说明》PDF 中
-「选题二　限时餐厅（参考《胡闹厨房》）」的全部基础功能，并额外实现局域网双设备合作与断线重连。
-PDF 原文副本位于仓库根目录 `2026年程序设计范式期末项目说明.pdf`（提交时请随项目一并保留）。
+《程序设计范式》选题二，限时餐厅。游戏使用 **C++17 和 Cocos2d-x 4.0**。单人可完整游玩，也支持两台设备在同一局域网内协作。Windows 与 Android 共用场景、规则和 TCP 协议。
 
-- 目标平台：Android 5.0（API 21）及以上，**arm64-v8a**，横屏
-- 设计分辨率：1280×720，`SHOW_ALL` 等比缩放，不同屏幕比例留边而不裁切
-- 图形：全部由 `DrawNode / LayerColor / Label` 程序化绘制，无外部图片与字体素材
-- 联机：同一 Wi-Fi 下两台手机，一台建房（权威服务端），另一台输入房主 IPv4 加入，TCP 端口 **47077**
+[面向对象答辩指南](docs/面向对象答辩指南.md) · [项目文档](docs/项目文档.md) · [美术与素材](docs/美术与素材.md) · [版本变化](docs/版本变化.md) · [AI 使用记录](ai-logs/README.md)
 
----
+> **GitHub 源码仓库说明**：本仓库包含源码、资源、测试、文档和第三方许可，不包含 `Windows/`、`Android/`、`offline/` 中的可执行文件、APK 与引擎压缩包。可执行程序和离线引擎包请从 Release 或课程交付包获取；从源码构建见第 3 节。
 
-## 1. 开发环境与依赖版本
+![四平路选关](docs/screens/menu.png)
 
-| 项目 | 版本 |
-| --- | --- |
-| Cocos2d-x | 4.0（官方 tag `cocos2d-x-4.0`） |
-| Cocos 预编译第三方库 | `metal-support-22`（`external/config.json` 指定） |
-| nlohmann/json | 3.11.3，单头文件，已随项目放在 `third_party/json.hpp` |
-| Android Gradle Plugin | 7.4.2 |
-| Gradle | 7.5.1（仓库已带 wrapper） |
-| compileSdk / targetSdk | 33 |
-| minSdk | 21 |
-| NDK | 23.1.7779620（r23b） |
-| CMake | 3.22.1 |
-| JDK | 17 |
-| C++ 标准 | C++17（`-frtti -fexceptions -fsigned-char`） |
+[嘉定封面](docs/screens/autumn.png) · [食堂菜谱](docs/screens/help.png) · [学苑食堂](docs/screens/spring.png) · [秋谷苑](docs/screens/island.png) · [通关结算](docs/screens/finish.png) · [场景实测日志](docs/screens/scenes.txt) · [规则测试日志](docs/screens/rules.txt)
 
-本机验证环境：Windows 11 + JDK 17.0.20.1 + MinGW-w64 G++（仅用于运行原生测试）。
+## 1. 试玩与操作
 
-## 2. 目录结构
+- **Windows**　使用 Release/交付包时，解压后打开 `Windows/StoveSquad.exe`；请保留程序旁的全部 DLL（包括 `glew32.dll`、`zlib1.dll`、`OpenAL32.dll` 等）和 `Resources` 文件夹。需要可用的 OpenGL 驱动和 Microsoft Visual C++ x86 运行库。存档目录 `Save` 需要可写。源码仓库请先按第 3 节构建。
+- **Android**　使用 Release/交付包时，将 `Android/StoveSquad-debug.apk` 安装到 arm64-v8a 安卓设备，横屏使用。最低 API 21。此包为调试签名，用于课程演示。本轮 Windows 已重建；Android APK 未重建，源码已同步最佳成绩逻辑。
+- **选关**　先点一张校区餐券，再选“单人开始”或“双人建房”。“加入房间”使用房主选定的地图。“玩法与菜谱”可查看第一单的做法和全部四道菜。
 
-```
-Classes/core/    纯 C++ 规则层：地图、菜谱、会话状态机、数据结构（不依赖 Cocos）
-Classes/net/     协议编解码、房间权威控制器、TCP 局域网传输（不依赖 Cocos）
-Classes/ui/      Cocos 场景、控件、菜单与对局界面
-Classes/AppDelegate.*  应用生命周期与分辨率适配
-proj.android/    Android Studio / Gradle 工程（Activity、Manifest、CMake 入口）
-third_party/     第三方源码（json.hpp）与未提交的 Cocos 引擎目录
-tests/           可独立编译运行的 92 项规则 / 协议 / 联机断言
-vs/              Visual Studio 2022 解决方案（浏览全部源码 + 调试测试）
-tools/setup_deps.py   一键准备 Cocos 引擎与预编译依赖
-docs/项目文档.md       设计说明、文档依据对照、假设与边界情况
-docs/优化说明.md       本轮审查发现的缺陷、已做优化与后续方向
-团队分工/              三人任务拆分、文件所有权与验收标准
-ai-logs/               AI 对话记录（按 S1 / S2 / S3 归档）
-Resources/       运行时资源目录（本游戏无二进制素材，保留占位说明）
-```
-
-## 3. 构建步骤（生成可安装 APK）
-
-```bash
-# (1) 准备引擎：下载 cocos2d-x 4.0 及官方预编译库到 third_party/cocos2d-x
-python tools/setup_deps.py
-# 离线时：python tools/setup_deps.py --engine-zip X.zip --deps-zip Y.zip
-
-# (2) 安装 Android SDK；需包含 platforms;android-33、build-tools;33.0.2、
-#     ndk;23.1.7779620、cmake;3.22.1、platform-tools
-#     设置环境变量 ANDROID_HOME / ANDROID_SDK_ROOT，
-#     或在 proj.android/local.properties 写入 sdk.dir=<SDK 绝对路径>
-
-# (3) 构建 debug APK（已用 debug 签名，可直接安装）
-cd proj.android
-./gradlew assembleDebug          # Windows 使用 gradlew.bat assembleDebug
-
-# (4) 产物
-#     proj.android/app/build/outputs/apk/debug/app-debug.apk
-#     仓库另附已构建好的 dist/StoveSquad-debug.apk（debug 签名，可直接安装）
-```
-
-也可用 `./gradlew assembleRelease`（当前 release 复用 debug 签名，便于课程演示；
-正式发布请换成自己的 keystore）。
-
-> 构建路径请尽量使用纯英文目录。Windows 上 NDK/CMake 对含中文的路径兼容性较差。
-
-> **引擎兼容性**：Cocos2d-x 4.0 的 `cpp_android_spec` 静态库不链接 `cocos2d`，
-> 因此不会继承引擎的 `ANDROID / USE_FILE32API` 编译宏。本项目 `CMakeLists.txt`
-> 已显式为该目标补上这两个宏，以适配 AGP 7.4.2 + NDK 23.1 的构建；请勿删除该行。
-
-### 在 Visual Studio 2022 中打开（阅读 / 调试 / 跑测试）
-
-仓库已附带 `vs/StoveSquad.sln`（VS 2022 Community、平台工具集 v143、平台 x64）：
-
-1. 双击 `vs/StoveSquad.sln`，或在 VS 起始窗口选「打开项目或解决方案」。
-2. 解决方案资源管理器按「核心规则 / 联机与协议 / 界面层（需 Cocos）/ 测试 / 应用入口 / 第三方 / 文档与构建」分类列出**全部源码**，可直接阅读、搜索、加断点。
-3. 工具栏选 `Debug | x64`，按 **F5** 编译运行 `tests/GameTests.cpp`，控制台应输出 `92 assertions passed`；推荐在 `GameSession::Interact`、`RecipeBook::Matches`、`RoomController::Apply` 下单步调试。
-4. 工程已配置 `/utf-8`（源码为 UTF-8 无 BOM，否则中文字符串触发 C4819）、C++17、包含目录 `Classes` 与 `third_party`、链接 `ws2_32.lib`。若报工具集或 SDK 错误，用 Visual Studio Installer 勾选「使用 C++ 的桌面开发」。
-5. `Classes/ui/`、`AppDelegate.cpp`、`proj.android/app/jni/main.cpp` 仅作为浏览项加入，已标记「从生成中排除」——它们依赖 Cocos2d-x 头文件和 Android NDK，桌面 MSVC 不能直接编译。
-
-> **VS 不负责生成 APK**：安卓包仍按第 3 节用 Gradle 构建。在 VS 里改完源码后，执行 `./gradlew assembleDebug` 重新打包即可；若使用纯英文构建目录，记得同步改动。
-
----
-
-## 4. 运行与操作
-
-1. 安装 APK 后打开应用，进入主菜单，可查看「玩法说明」。
-2. 选择 **阳光小厨** 或 **环岛餐厅**，点「单人开始」即可完整游玩一局。
-3. 对局中：左下虚拟摇杆移动；靠近工位后点右下「交互」拾取 / 放置 / 加工 / 装盘 / 出餐 / 丢弃。
-4. 右上「暂停」进入暂停界面，可继续、重新开始或返回菜单；关卡计时结束显示得分与达标结果。
-
-### 联机准备步骤（两台安卓手机）
-
-1. 两台手机连接**同一 Wi-Fi 局域网**，关闭移动数据下的 AP 隔离 / 访客网络。
-2. 房主：主菜单选择地图 →「创建双人房间」，界面显示本机 IPv4 与端口 `47077`。
-3. 伙伴：主菜单 →「加入房间 / 恢复会话」，输入房主 IPv4（仅四段 0–255，不要带端口或域名）→「作为新伙伴加入」。
-4. 双方在大厅点「准备 / 取消准备」；两名玩家均在线且已准备后，房主点「开始营业」。
-5. 房主设备是**权威服务端**：移动、碰撞、加工计时、订单与计分都由房主判定，伙伴端只发操作、收快照。
-6. 伙伴断线后角色立即停止移动，席位保留 60 秒；断线后界面右下角立即出现「重连」按钮（暂停或结算面板打开时也可直接点），点击即用保存的令牌恢复当前关卡；也可返回主菜单「加入房间 / 恢复会话」→「使用保存的令牌恢复」。过期或房主重开局后需重新加入。
-7. 首次运行会申请网络权限（安装时授予）；若连接失败，请检查 IP、防火墙、路由器隔离与端口占用。
-
-## 5. 游戏规则摘要
-
-| 菜品 | 组成 | 分值 |
+| 操作 | 触摸或鼠标 | 键盘 |
 | --- | --- | --- |
-| 暖心番茄汤 | 番茄 → 切配 → 加热 → 装盘 | 100 |
-| 香煎鸡排 | 鸡肉 → 切配 → 加热 → 装盘 | 140 |
-| 田园双蔬 | 番茄 + 洋葱，分别切配、加热，合并到同一餐盘 | 200 |
+| 移动 | 拖动左下摇杆，松手停止 | WASD 或方向键 |
+| 自动走近 | 点工位图标，跟随蓝色点线绕开障碍 | 按移动键可接管 |
+| 取放、加工、出餐 | 亮框后再点同一工位，或点右下按钮 | 空格 |
+| 中途停止寻路 | 点“停止行走”或操作摇杆 | 空格或移动键 |
+| 暂停、继续 | 右上“暂停”，再点“继续营业” | P 或 Esc |
+| 放大窗口 | 拖动窗口边缘，或点标题栏最大化按钮 | — |
+| 全屏 / 还原 | — | F11 |
+| 重开、返回 | 在暂停或结算界面选择 | 使用鼠标或触屏选择 |
 
-- 3 种食材（番茄、洋葱、鸡肉）；工位：3 个取料台、餐盘架、切配台、炉灶、装盘台、出餐口、回收桶。
-- 切配 2.5 s，加热 4 s；食材下锅后累计 8 s 仍未取出会烧焦，焦菜只能丢弃。
-- 一局可同时存在多张订单（阳光小厨 3 张、环岛餐厅 4 张），各自独立倒计时；同菜多单按**剩余时间最少者优先、订单号小者优先**匹配。
-- 错单、焦菜、超时订单均不得分并显示原因；正确交付只结算对应的一张订单。
-- 两张原创地图在工位布局与订单组合上不同；关卡分别 180 s / 210 s，目标 400 / 500 分。
-- 暂停时关卡、订单与加工计时一并冻结；重开恢复关卡初始状态。
+窗口支持拖动放大和最大化，画面按 1280×720 设计坐标等比缩放并自动留边；F11 可在窗口与全屏之间切换。每个校区会保存历史最佳成绩，结算时显示“最佳成绩”或“新纪录”。
 
-## 6. 运行测试（无需安卓设备）
+一次只拿一件东西。**第一单建议做红烧大排**。取大排，到切配台放下，等 2.5 秒再取，去炉灶放下，等 4 秒取出。下锅累计满 8 秒会焦，焦菜取出后送回收桶。把熟大排放到装盘台，去餐盘架拿空盘，回同一张台合并，最后把红烧大排送到出餐口。也可以先把空盘放在装盘台。
 
-规则层与网络层不依赖 Cocos，可在桌面直接用 C++17 编译运行：
+| 菜品 | 食材和工序 | 分值 |
+| --- | --- | --- |
+| 红烧大排 | 大排切配、加热、装盘 | 100 |
+| 油泼面 | 面坯切成面条、加热、装盘 | 140 |
+| 校友套餐 | 大排与青菜分别切配、加热，合入一盘 | 200 |
+| 南昌炒面 | 面坯与青菜分别切配、加热，合入一盘 | 180 |
 
-```bash
-# Windows (MSVC x64，在「x64 Native Tools Command Prompt for VS」中执行)
-cl /nologo /std:c++17 /utf-8 /EHsc /O2 /IClasses /Ithird_party ^
-  Classes\core\*.cpp Classes\net\*.cpp tests\GameTests.cpp /Fe:build\game-tests.exe ws2_32.lib
-build\game-tests.exe
+**做双拼时**，把已经合并的餐盘放回装盘台，再将第二份熟食拿到同一张台合并。下面的每单时限按单食材、双食材的顺序列出，多出的 20 秒用于跑第二趟。
 
-# 或者 Windows (MinGW-w64)，需安装 g++
-g++ -std=c++17 -Wall -Wextra -Wpedantic -pthread -IClasses -Ithird_party \
-  Classes/core/*.cpp Classes/net/*.cpp tests/GameTests.cpp -o build/game-tests.exe -lws2_32
-./build/game-tests.exe
+| 校区 | 地图特色 | 时长 | 目标 | 并行订单 | 每单时限 |
+| --- | --- | --- | --- | --- | --- |
+| 四平路 · 学苑食堂 | 樱花、中央长台 | 180 秒 | 400 分 | 3 | 55 / 75 秒 |
+| 嘉定 · 秋谷苑 | 银杏、两座中央岛台、双切配台 | 210 秒 | 500 分 | 4 | 65 / 85 秒 |
+
+**校园任务**　学苑食堂的“校友返校”需要校友套餐，秋谷苑的“图书馆夜读”需要南昌炒面。每局首次交付仍有效的指定订单，全队额外获得 50 分。例子见[校友返校实测](docs/screens/mission.png)和[图书馆夜读实测](docs/screens/night.png)。
+
+交付正确只结算一单。同菜优先匹配实际剩余时间最短者，完全相同取编号最小者。错单保留餐盘，烧焦与超时不得分。超时和出餐都会补单。达到目标后可继续得分，关卡倒计时归零才结算。暂停冻结关卡、订单和加工时间。
+
+![炉灶取菜倒计时](docs/screens/stove.png)
+
+## 2. 双人局域网
+
+1. 两台设备使用同一版本，处于可互访的同一局域网。房主选关并点“双人建房”，确认大厅显示的 IPv4 属于同一网络。房间使用 TCP 47077。
+2. 伙伴点“加入房间”，输入房主 IPv4，不含端口。点“作为新伙伴加入”。双方准备后由房主开始。房主执行规则、生成快照，两端都能暂停，重开由房主操作。
+3. 伙伴掉线后双方都能看到状态。营业或暂停期间，房主检测到掉线后保留席位 60 秒。点击“重连”，或回菜单选择“加入房间 / 重连”里的“恢复上次席位”。原令牌和地址只在成功入房后更新。超时后由房主重开，伙伴再作为新人加入。
+4. 无法连接时核对 IPv4、端口、访客网络隔离及防火墙提示。房主退出即结束房间。目前没有公网中继、自动发现或房主迁移功能。仅在可信局域网使用。
+
+## 3. 源码结构与环境
+
+| 目录 | 职责 |
+| --- | --- |
+| `Classes/core` | 会话状态机、地图、碰撞与寻路、物品、菜谱 |
+| `Classes/net` | 房间控制器、协议、网络线程 |
+| `Classes/ui` | 菜单、对局、棋盘视图、控件与图集 |
+| `Classes/AppDelegate.*` | 平台生命周期与 1280×720 等比留边显示 |
+| `proj.android`、`proj.win32` | 启动、资源加载和平台桥接 |
+| `Resources` | 两张建筑版画、食材工位图集、饭碗角色和校徽 |
+| `tests`、`vs` | 独立规则测试、Cocos 场景测试、VS 阅读与调试工程 |
+| `third_party`、`tools` | nlohmann/json、引擎安装位置和依赖安装脚本 |
+
+两端均需 Cocos2d-x 4.0、预编译库 metal-support-22、nlohmann/json 3.11.3。Windows 游戏使用 x86 MSVC，实测为 Visual Studio 18 / MSVC 19.52、CMake 4.3.1、Ninja。规则测试可单独用 x64。Android 使用 JDK 17、Gradle 7.5.1、AGP 7.4.2、SDK 33、build-tools 30.0.3 和 33.0.2、NDK 23.1.7779620、CMake 3.22.1。建议把源码解压到短英文路径。
+
+### 准备引擎
+
+已安装 `third_party/cocos2d-x` 时跳过。课程交付包在 `Source` 旁提供 `offline` 目录，可使用 Python 3.9 以上版本在项目根目录执行以下命令。脚本会替换原有引擎目录，请先保留其中的自定义改动。
+
+```powershell
+python tools/setup_deps.py --engine-zip ../offline/cocos2d-x-4.0-core.zip --deps-zip ../offline/metal-support-22-arm64-win32-release.zip
 ```
 
-测试覆盖：完整出餐链路、双手/工位约束、碰撞与非法输入、暂停、烧焦、重开、
-两张地图、订单序列循环补充、协议坏数据、并发访问、本机 TCP 加入 / 断线 / 令牌重连 /
-会话过期 / 重复令牌 / 重连续号 / 坏快照。
+GitHub 源码仓库不包含 `offline/` 压缩包；如没有离线包，直接运行 `python tools/setup_deps.py` 下载官方版本。离线包只涵盖游戏使用的引擎代码和目标平台库，仍需要本机编译工具及 Gradle 插件。json.hpp 已随源码提供。
 
-## 7. 第三方来源与 AI 生成代码声明
+### Windows 可执行程序
 
-- **Cocos2d-x 4.0**：MIT License，官方仓库 `https://github.com/cocos2d/cocos2d-x`；
-  仅作为引擎依赖，源码与预编译库统一放在 `third_party/cocos2d-x/`，与团队代码分目录存放。
-- **nlohmann/json 3.11.3**：MIT License，`https://github.com/nlohmann/json`；用途：网络消息与快照序列化；
-  单头文件位于 `third_party/json.hpp`。
-- 未使用任何第三方美术、字体或音频素材；界面图形为本项目原创程序化绘制。
-- 本项目代码由 AI 辅助生成（含 `Classes/`、`tests/`、`proj.android/` 中的实现）。
-  按 PDF 第 2 节第 4 条要求，提交时须一并附上与 AI 的完整对话记录，并在 `docs/项目文档.md`
-  中列出对应模块；各成员负责的模块与 AI 记录归档位置见 `团队分工/三人任务拆分.md` 与 `ai-logs/`。
-  答辩负责成员应能解释规则层、协议层与界面层的执行逻辑和边界处理。
+在 **x86 Native Tools Command Prompt for VS** 打开项目根目录。官方桌面预编译库是 32 位，不能用 x64 工具链构建游戏。
 
-## 8. 已知限制
+```bat
+cmake -S . -B build-win -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_EDITOR_COCOSTUDIO=OFF -DBUILD_EXTENSIONS=OFF
+cmake --build build-win --target StoveSquad --parallel 8
+build-win\bin\StoveSquad\StoveSquad.exe
+```
 
-- 联机限定局域网 TCP，不提供互联网中继或房间自动发现（文档未要求，且需服务端）。
-- 房主退出即结束该房间；伙伴不能单方面接管权威状态，避免双端判定分叉。
-- 每个房间仅两个席位；同一令牌不允许同时存在两个在线连接。
-- 评分/难度参数（时长、目标分、订单间隔）为按文档自行设计的合理数值，见 `docs/项目文档.md`。
+### Android 安装包
+
+配置 `ANDROID_HOME` 或在 `proj.android/local.properties` 填写 `sdk.dir`。进入项目根目录后执行以下命令。
+
+```bat
+cd proj.android
+gradlew.bat :app:assembleDebug
+```
+
+输出在 `proj.android/app/build/outputs/apk/debug/app-debug.apk`。引擎静态库 `cpp_android_spec` 需要根 CMake 文件显式设置的 ANDROID 与 USE_FILE32API 宏。Gradle 自动把 Resources 复制到 assets。
+
+## 4. 测试与复现
+
+**规则与联机**　无需 Cocos，在 x64 Native Tools Command Prompt 中运行。也可用 VS 2022 的 `vs/StoveSquad.sln` 以 Debug x64 调试规则测试。这个解决方案将 Cocos 场景文件列为浏览项。
+
+```bat
+if not exist build mkdir build
+cl /nologo /std:c++17 /utf-8 /EHsc /W4 /O2 /IClasses /Ithird_party Classes\core\*.cpp Classes\net\*.cpp tests\GameTests.cpp /Fo:build\ /Fe:build\game-tests.exe ws2_32.lib
+build\game-tests.exe
+```
+
+本轮实测 10 组 **178 项断言**通过，覆盖两关 21 个工位的可达性、交付、碰撞、暂停、烧焦、超时、同菜订单优先级、双拼时限、任务奖励、畸形协议消息、并发和本机 TCP 重连。
+
+**场景集成**　用 x86 环境单独构建到 `build-ui`。这个测试程序在隐藏的 OpenGL 窗口内向 Cocos 派发按键和触摸事件，完成操作后自行退出。请勿把它当作玩家版本分发。
+
+```bat
+cmake -S . -B build-ui -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_EDITOR_COCOSTUDIO=OFF -DBUILD_EXTENSIONS=OFF -DSTOVE_SCENE_TESTS=ON
+cmake --build build-ui --target StoveSquad --parallel 8
+start /wait "" build-ui\bin\StoveSquad\StoveSquad.exe
+type build-ui\bin\StoveSquad\Save\scenes.log
+```
+
+已通过选关、弹窗、键盘与摇杆事件、寻路、加工防误取、两项校园任务、出餐、暂停、重开、结算及再玩。Android 已构建与验签。本轮未在安卓真机和两台独立设备上实测，演示前请在目标设备核查输入、字体与网络。
+
+## 5. 来源与提交说明
+
+- [Cocos2d-x 4.0](https://github.com/cocos2d/cocos2d-x/tree/cocos2d-x-4.0) 和 [nlohmann/json 3.11.3](https://github.com/nlohmann/json/tree/v3.11.3) 使用 MIT 许可。预编译库来自 [metal-support-22](https://github.com/cocos2d/cocos2d-x-3rd-party-libs-bin/tree/metal-support-22)，组件许可已整理到本仓库 `licenses/` 目录，离线引擎包内也保留原始许可。
+- 建筑版画、饭碗和食堂图集使用 AI 辅助编写的 SVG 矢量路径，校徽来自同济大学官网。红烧大排、油泼面、南昌炒面取材于学校介绍，校友套餐由校友回忆改编。详见[美术与素材](docs/美术与素材.md)。
+- 沿用的代码和本轮修改均使用了 AI 辅助。对应文件见[项目文档](docs/项目文档.md)第 9 节及 [AI 记录](ai-logs/README.md)。提交时应保留团队原仓库的真实 Git 历史，附上相关完整对话记录。

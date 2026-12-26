@@ -1,4 +1,8 @@
 build/
+build-*/
+build-win/
+build-ui/
+cmake-build-*/
 .gradle/
 .cxx/
 local.properties
@@ -16,5 +20,11 @@ __pycache__/
 Thumbs.db
 _build_check/
 _incoming/
-dist/*.apk
+dist/
+offline/
+Windows/
+Android/
+Save/
+*.apk
+*.exe
 *.log

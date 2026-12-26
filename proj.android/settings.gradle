@@ -1,4 +1,5 @@
 rootProject.name = 'StoveSquad'
+// 保持与 app/build.gradle 传给 CMake 的引擎路径一致，避免 Java 和原生端版本不匹配。
 def cocosRoot = System.getenv('COCOS2DX_ROOT') ?: new File(rootDir, '../third_party/cocos2d-x').absolutePath
 include ':libcocos2dx'
 project(':libcocos2dx').projectDir = file(cocosRoot + '/cocos/platform/android/libcocos2dx')

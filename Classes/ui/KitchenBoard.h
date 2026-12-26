@@ -1,0 +1,59 @@
+#pragma once
+
+#include <deque>
+#include <optional>
+#include <vector>
+#include "ui/Widgets.h"
+
+namespace kitchen::ui {
+
+// KitchenScene 按值拥有这个视图对象。Node 的生命期由 Cocos 父子树管理，
+// 下方指针只是索引。每次换图时一起清空，绝不把快照里的地址留到下一帧。
+class KitchenBoard {
+public:
+    void Attach(cocos2d::Node* parent);
+    int StationAt(Vec2 tap, const std::vector<Station>& stations) const;
+    void ShowRoute(kitchen::Vec2 start, const std::deque<kitchen::Vec2>& route);
+    void Render(const GameSnapshot& state, int player_id, const Station* nearest);
+
+private:
+    struct Counter {
+        cocos2d::Node* root{};
+        cocos2d::Node* selection{};
+        cocos2d::Node* cargo{};
+        cocos2d::DrawNode* progress{};
+        cocos2d::Label* status{};
+        std::optional<Art> contents;
+    };
+    struct Chef {
+        cocos2d::Node* root{};
+        cocos2d::Sprite* avatar{};
+        cocos2d::Label* name{};
+        cocos2d::Node* hand{};
+        std::optional<Art> contents;
+    };
+    struct Slip {
+        cocos2d::Node* root{};
+        cocos2d::Label* clock{};
+        cocos2d::Label* urgent{};
+        cocos2d::DrawNode* bar{};
+        uint64_t id{};
+        std::optional<RecipeId> recipe;
+    };
+
+    void Build(const GameSnapshot& state);
+    void DrawFloor(const KitchenLevel& level);
+    void UpdateCounter(Counter& view, const Station& station, bool selected);
+    void UpdateChef(Chef& view, const Player& player, bool local, bool playing);
+    void UpdateOrders(const std::vector<Order>& orders);
+
+    std::optional<LevelId> level_;
+    cocos2d::Node* root_{};
+    cocos2d::Node* slips_{};
+    cocos2d::DrawNode* path_{};
+    std::vector<Counter> counters_;
+    std::vector<Chef> chefs_;
+    std::vector<Slip> cards_;
+};
+
+}  // namespace kitchen::ui

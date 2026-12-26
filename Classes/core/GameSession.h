@@ -1,8 +1,6 @@
 #pragma once
 
 #include <deque>
-#include <functional>
-#include <limits>
 #include <string>
 #include <vector>
 
@@ -11,6 +9,7 @@
 
 namespace kitchen {
 
+// 玩家可以预期的失败通过返回值传递。调用者用枚举判断原因，用中文消息反馈给玩家。
 struct ActionResult {
     bool accepted{false};
     RejectCode code{RejectCode::None};
@@ -20,10 +19,13 @@ struct ActionResult {
     static ActionResult Reject(RejectCode code, std::string message);
 };
 
+// 一局厨房拥有自己的玩家、工位与订单。外部通过命令改变状态，通过只读接口生成快照。
+// 单人和双人复用相同规则，联机同步与线程互斥由外层 RoomController 负责。
 class GameSession {
 public:
     explicit GameSession(LevelId level_id, int player_count = 1);
 
+    // 重开回到大厅，保留关卡配置与单调增长的版本号。
     void Reset();
     ActionResult SetReady(int player_id, bool ready);
     ActionResult StartGame(int requesting_player_id);
@@ -31,11 +33,14 @@ public:
     ActionResult SetDirection(int player_id, float x, float y);
     void SetConnected(int player_id, bool connected);
     ActionResult Interact(int player_id);
+    // 唯一推进游戏时间的入口，调用方正常按 kFixedStep 驱动。
     void Tick(float delta_seconds);
 
+    // 引用只在会话有效且未修改相应数据时使用，跨线程展示时应读取房间快照。
     const KitchenLevel& level() const { return level_; }
     Phase phase() const { return phase_; }
     int score() const { return score_; }
+    bool mission_completed() const { return mission_completed_; }
     bool won() const { return score_ >= level_.target_score; }
     uint64_t revision() const { return revision_; }
     float remaining_seconds() const { return remaining_seconds_; }
@@ -46,8 +51,9 @@ public:
 
 private:
     bool IsWalkable(const Vec2& position) const;
-    bool CanInteract(const Player& player, const Station& station) const;
-    ActionResult HandleIngredientSource(Player& player, Station& station);
+
+    // Interact 完成阶段、玩家、距离的公共校验后，再分派给工位处理函数。
+    ActionResult HandleIngredientSource(Player& player, const Station& station);
     ActionResult HandlePlateSource(Player& player);
     ActionResult HandleTrash(Player& player);
     ActionResult HandleProcessor(Player& player, Station& station);
@@ -61,9 +67,10 @@ private:
     Phase phase_{Phase::Lobby};
     int player_count_{1};
     int score_{0};
+    bool mission_completed_{false};
     uint64_t revision_{0};
     float remaining_seconds_{0.0F};
-    int winner_{0};
+    // 菜谱下标可以循环，订单编号在同一局内必须唯一。
     size_t next_recipe_index_{0};
     uint64_t next_order_id_{1};
     std::vector<Player> players_;

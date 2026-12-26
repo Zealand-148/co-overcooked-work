@@ -1,0 +1,11 @@
+[PASS] Station targeting and snapshot agreement
+[PASS] Routes to every station on both maps
+[PASS] Island combination and order priority
+[PASS] Recipes and complete delivery
+[PASS] Campus missions, one-time bonuses and reset
+[PASS] Hands, processing, pause, burn and finish
+[PASS] Collisions and invalid input
+[PASS] Order sequence cycling
+[PASS] Protocol and concurrency
+[PASS] Loopback LAN and reconnect
+178 assertions passed

@@ -32,6 +32,9 @@
     <ClCompile Include="..\Classes\net\RoomController.cpp"><Filter>联机与协议</Filter></ClCompile>
     <ClCompile Include="..\tests\GameTests.cpp"><Filter>测试</Filter></ClCompile>
     <ClCompile Include="..\Classes\ui\KitchenScene.cpp"><Filter>界面层（需 Cocos）</Filter></ClCompile>
+    <ClCompile Include="..\Classes\ui\KitchenBoard.cpp"><Filter>界面层（需 Cocos）</Filter></ClCompile>
+    <ClCompile Include="..\tests\SceneTests.cpp"><Filter>测试</Filter></ClCompile>
+    <ClCompile Include="..\proj.win32\main.cpp"><Filter>应用入口</Filter></ClCompile>
     <ClCompile Include="..\Classes\ui\MainScene.cpp"><Filter>界面层（需 Cocos）</Filter></ClCompile>
     <ClCompile Include="..\Classes\ui\Widgets.cpp"><Filter>界面层（需 Cocos）</Filter></ClCompile>
     <ClCompile Include="..\Classes\AppDelegate.cpp"><Filter>应用入口</Filter></ClCompile>
@@ -46,6 +49,7 @@
     <ClInclude Include="..\Classes\net\Protocol.h"><Filter>联机与协议</Filter></ClInclude>
     <ClInclude Include="..\Classes\net\RoomController.h"><Filter>联机与协议</Filter></ClInclude>
     <ClInclude Include="..\Classes\ui\KitchenScene.h"><Filter>界面层（需 Cocos）</Filter></ClInclude>
+    <ClInclude Include="..\Classes\ui\KitchenBoard.h"><Filter>界面层（需 Cocos）</Filter></ClInclude>
     <ClInclude Include="..\Classes\ui\MainScene.h"><Filter>界面层（需 Cocos）</Filter></ClInclude>
     <ClInclude Include="..\Classes\ui\Widgets.h"><Filter>界面层（需 Cocos）</Filter></ClInclude>
     <ClInclude Include="..\Classes\AppDelegate.h"><Filter>应用入口</Filter></ClInclude>
@@ -54,6 +58,9 @@
   <ItemGroup>
     <None Include="..\README.md"><Filter>文档与构建</Filter></None>
     <None Include="..\docs\项目文档.md"><Filter>文档与构建</Filter></None>
+    <None Include="..\docs\面向对象答辩指南.md"><Filter>文档与构建</Filter></None>
+    <None Include="..\docs\美术与素材.md"><Filter>文档与构建</Filter></None>
+    <None Include="..\ai-logs\2026-12-24-campus.md"><Filter>文档与构建</Filter></None>
     <None Include="..\CMakeLists.txt"><Filter>文档与构建</Filter></None>
     <None Include="..\proj.android\settings.gradle"><Filter>文档与构建</Filter></None>
     <None Include="..\proj.android\app\build.gradle"><Filter>文档与构建</Filter></None>

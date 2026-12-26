@@ -11,6 +11,7 @@ android {
         targetSdk 33
         versionCode 1
         versionName '1.0.0'
+        // CMake 目标名要与 Manifest 中 android.app.lib_name 一致，Activity 才能加载库。
         externalNativeBuild {
             cmake {
                 targets 'StoveSquad'
@@ -21,6 +22,7 @@ android {
             }
         }
         ndk {
+            // 课程演示面向 arm64 真机，只打入对应的引擎与游戏二进制。
             abiFilters 'arm64-v8a'
         }
     }
@@ -28,6 +30,7 @@ android {
         java.srcDir 'src/main/java'
         res.srcDir 'res'
         manifest.srcFile 'src/main/AndroidManifest.xml'
+        // Cocos 的 FileUtils 从 APK 的 assets 根目录读取资源。
         assets.srcDir '../../Resources'
     }
     externalNativeBuild {
@@ -40,7 +43,7 @@ android {
         release {
             minifyEnabled false
             shrinkResources false
-            // Debug builds are locally signed; release keys are deliberately not committed.
+            // 课程演示包沿用本机 debug 签名，正式发布需改用独立密钥。
             signingConfig signingConfigs.debug
         }
         debug {
@@ -57,5 +60,6 @@ android {
     }
 }
 dependencies {
+    // 提供 AppActivity 的父类和 Android Java 桥接代码，C++ 引擎由 CMake 链接。
     implementation project(':libcocos2dx')
 }

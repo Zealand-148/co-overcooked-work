@@ -1,18 +1,10 @@
 #!/usr/bin/env python3
-"""Prepare the third-party dependencies for the StoveSquad Android build.
+"""为 Android 和 Windows 工程准备 Cocos2d-x 源码、预编译库和 JSON 单头文件。
 
-Usage:
-    python tools/setup_deps.py                     # download from upstream
-    python tools/setup_deps.py --engine-zip X.zip --deps-zip Y.zip
-                                                   # fully offline/local zips
+在线运行 python tools/setup_deps.py。离线时传入 --engine-zip X.zip --deps-zip Y.zip。
 
-Result:
-    third_party/cocos2d-x/            cocos2d-x 4.0 engine sources
-    third_party/cocos2d-x/external/   engine prebuilt third-party libraries
-    third_party/json.hpp              nlohmann/json single header (vendored)
-
-The engine and its binary dependencies are deliberately NOT committed: they
-live in their own directory, separate from the team-written Classes/ sources.
+第三方依赖放在 third_party/，与自研 Classes/ 分离。CMake 和 Gradle 通过同一个
+cocos2d-x 目录分别找到原生引擎和 Java 模块，预编译库放在它的 external/ 子目录。
 """
 
 import argparse
@@ -28,8 +20,7 @@ ENGINE_URLS = [
     "https://gh-proxy.com/https://github.com/cocos2d/cocos2d-x/archive/refs/tags/cocos2d-x-4.0.zip",
 ]
 DEPS_URLS = [
-    # Official codeload can be very slow for this 100+ MB archive; a mirror is used
-    # as a fallback so the reproducible build does not silently stall.
+    # 版本号来自引擎的 external/config.json。更换引擎时两处版本必须一起核对。
     "https://codeload.github.com/cocos2d/cocos2d-x-3rd-party-libs-bin/zip/refs/tags/metal-support-22",
     "https://gh-proxy.com/https://github.com/cocos2d/cocos2d-x-3rd-party-libs-bin/archive/refs/tags/metal-support-22.zip",
 ]
@@ -42,7 +33,7 @@ MIN_ZIP_ENTRIES = 1000
 
 
 def is_valid_zip(path: Path, minimum_bytes: int) -> bool:
-    """A truncated archive can still satisfy is_zipfile(); require enough members."""
+    """联合检查大小、ZIP 目录和条目数，过滤截断的下载文件及错误页面。"""
     if not path.exists() or path.stat().st_size <= minimum_bytes or not zipfile.is_zipfile(path):
         return False
     try:
@@ -53,7 +44,7 @@ def is_valid_zip(path: Path, minimum_bytes: int) -> bool:
 
 
 def fetch_archive(urls: list[str], target: Path, minimum_bytes: int) -> None:
-    """Try each mirror in order; keep only a complete, valid ZIP archive."""
+    """优先复用下载缓存。失败时清理残留文件，再尝试下一个地址。"""
     if is_valid_zip(target, minimum_bytes):
         print(f"[skip] {target.name} already downloaded ({target.stat().st_size} bytes)")
         return
@@ -73,6 +64,7 @@ def fetch_archive(urls: list[str], target: Path, minimum_bytes: int) -> None:
 
 
 def fetch_text(urls: list[str], target: Path) -> None:
+    """仓库通常已经带有 json.hpp，只有文件缺失时才从指定版本补齐。"""
     if target.exists() and target.stat().st_size > 100_000:
         print(f"[skip] {target.name} already present")
         return
@@ -90,11 +82,17 @@ def fetch_text(urls: list[str], target: Path) -> None:
 
 
 def extract(zip_path: Path, destination: Path) -> Path:
+    """GitHub 发布包包含一层带版本号的根目录，将它交给调用方统一重命名。"""
     if not zipfile.is_zipfile(zip_path):
         raise RuntimeError(f"{zip_path} is not a valid ZIP archive; delete it and retry")
     destination.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(zip_path) as archive:
-        root = Path(archive.namelist()[0]).parts[0]
+        members = [Path(entry) for entry in archive.namelist()]
+        if not members or any(p.anchor or not p.parts or ".." in p.parts for p in members):
+            raise RuntimeError(f"{zip_path} contains invalid archive paths")
+        root = members[0].parts[0]
+        if any(p.parts[0] != root for p in members):
+            raise RuntimeError(f"{zip_path} must contain a single root directory")
         archive.extractall(destination)
     return destination / root
 
@@ -108,6 +106,7 @@ def main() -> int:
     project = Path(__file__).resolve().parent.parent
     third_party = project / "third_party"
     third_party.mkdir(exist_ok=True)
+    # 缓存只保存可重复使用的压缩包，临时展开目录在安装结束或异常退出时自动清理。
     cache = Path(tempfile.gettempdir()) / "stovesquad-deps"
     cache.mkdir(exist_ok=True)
 
@@ -118,27 +117,26 @@ def main() -> int:
     if not args.deps_zip:
         fetch_archive(DEPS_URLS, deps_zip, MIN_DEPS_BYTES)
 
+    # 先在临时目录校验两份包。即便离线压缩包损坏，也不应提前清空现有引擎。
     engine_target = third_party / "cocos2d-x"
-    if engine_target.exists():
-        shutil.rmtree(engine_target)
-    unpacked_engine = extract(engine_zip, cache / "engine-unpacked")
-    shutil.move(str(unpacked_engine), str(engine_target))
-    if not (engine_target / "cocos" / "cocos2d.h").exists():
-        raise RuntimeError("engine archive did not contain cocos/cocos2d.h")
+    with tempfile.TemporaryDirectory(dir=cache) as staging:
+        unpacked_engine = extract(engine_zip, Path(staging) / "src")
+        unpacked_deps = extract(deps_zip, Path(staging) / "lib")
+        if not (unpacked_engine / "cocos" / "cocos2d.h").is_file():
+            raise RuntimeError("engine archive did not contain cocos/cocos2d.h")
+        if not (unpacked_deps / "CMakeLists.txt").is_file():
+            raise RuntimeError("prebuilt dependency archive is missing external/CMakeLists.txt")
+        # 离线用户也可以按目标平台单独准备依赖。至少要有一个受支持平台的预编译库。
+        png = unpacked_deps / "png/prebuilt"
+        if not any((png / lib).is_file() for lib in ("android/arm64-v8a/libpng.a", "win32/libpng.lib")):
+            raise RuntimeError("prebuilt archive is missing both Android arm64 and Win32 libpng")
 
-    unpacked_deps = extract(deps_zip, cache / "deps-unpacked")
-    external = engine_target / "external"
-    external.mkdir(exist_ok=True)
-    for item in unpacked_deps.iterdir():
-        destination = external / item.name
-        if item.is_dir():
-            if destination.exists():
-                shutil.rmtree(destination)
-            shutil.copytree(item, destination)
-        elif item.name != "config.json":
-            shutil.copy2(item, destination)
-    if not (external / "CMakeLists.txt").exists():
-        raise RuntimeError("prebuilt dependency archive is missing external/CMakeLists.txt")
+        # 保留引擎自己的版本配置。库内的 Android、Windows 等平台子目录由 CMake 选择。
+        shutil.copytree(unpacked_deps, unpacked_engine / "external", dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns("config.json"))
+        if engine_target.exists():
+            shutil.rmtree(engine_target)
+        shutil.move(str(unpacked_engine), str(engine_target))
 
     json_header = third_party / "json.hpp"
     if not json_header.exists():

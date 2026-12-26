@@ -1,12 +1,6 @@
 #include "GameSession.h"
 
-#include <sstream>
-
 namespace kitchen {
-
-namespace {
-// Level-specific deterministic rules live in the core, never in touch handling.
-}  // namespace
 
 ActionResult ActionResult::Ok(std::string message_value) {
     return {true, RejectCode::None, std::move(message_value)};
@@ -16,6 +10,7 @@ ActionResult ActionResult::Reject(RejectCode code_value, std::string message_val
     return {false, code_value, std::move(message_value)};
 }
 
+// 构造时只生成一次地图。明确限制席位数，保证每个玩家都有合法出生点。
 GameSession::GameSession(LevelId level_id, int player_count)
     : level_(BuildLevel(level_id)), player_count_(std::clamp(player_count, 1, 2)) {
     Reset();
@@ -24,13 +19,12 @@ GameSession::GameSession(LevelId level_id, int player_count)
 void GameSession::Reset() {
     phase_ = Phase::Lobby;
     score_ = 0;
-    // revision_ deliberately stays monotonic: a restart is a new state, not a
-    // rollback to the old lobby revision, so peers never reject it as stale.
+    mission_completed_ = false;
+    // 重开也是新状态。保留原版本号并在末尾递增，避免客户端把新大厅当成过期快照。
     remaining_seconds_ = level_.duration_seconds;
     next_recipe_index_ = 0;
     next_order_id_ = 1;
-    winner_ = 0;
-    stations_ = level_.stations;
+    stations_ = level_.stations;  // 值拷贝恢复空工位，清除上局食材和加工进度。
     orders_.clear();
     event_log_.clear();
     players_.clear();
@@ -39,6 +33,7 @@ void GameSession::Reset() {
         player.id = i;
         player.name = i == 0 ? "房主" : "伙伴";
         player.position = level_.spawn_points.at(static_cast<size_t>(i));
+        // 单人自动准备。双人只预留客席，连接和准备是两个独立条件。
         player.ready = player_count_ == 1;
         player.connected = player_count_ == 1 || i == 0;
         players_.push_back(std::move(player));
@@ -66,6 +61,7 @@ ActionResult GameSession::StartGame(int requesting_player_id) {
     if (phase_ != Phase::Lobby) {
         return ActionResult::Reject(RejectCode::WrongPhase, "当前状态不能开始游戏");
     }
+    // 不依赖按钮是否可见，权威会话始终检查开局条件。
     const bool everyone_ready = std::all_of(
         players_.begin(), players_.end(), [](const Player& player) { return player.ready; });
     if (!everyone_ready) {
@@ -76,7 +72,7 @@ ActionResult GameSession::StartGame(int requesting_player_id) {
     }
     phase_ = Phase::Playing;
     SpawnInitialOrders();
-    AddEvent("关卡开始，注意订单剩余时间");
+    AddEvent(level_.mission_name + "  ·  “" + level_.mission_note + "”");
     ++revision_;
     return ActionResult::Ok("关卡开始");
 }
@@ -91,6 +87,7 @@ ActionResult GameSession::SetPaused(int requesting_player_id, bool paused) {
     if (!paused && phase_ != Phase::Paused) {
         return ActionResult::Reject(RejectCode::WrongPhase, "当前没有可继续的暂停");
     }
+    // 暂停时触摸可能已被抬起或取消。双向切换均清空方向，避免恢复后继续滑行。
     phase_ = paused ? Phase::Paused : Phase::Playing;
     for (Player& player : players_) {
         player.direction = {};
@@ -107,7 +104,12 @@ ActionResult GameSession::SetDirection(int player_id, float x, float y) {
     if (player_id < 0 || player_id >= player_count_) {
         return ActionResult::Reject(RejectCode::InvalidPlayer, "玩家席位不存在");
     }
-    players_[static_cast<size_t>(player_id)].direction = ClampDirection(x, y);
+    Player& player = players_[static_cast<size_t>(player_id)];
+    if (!player.connected) {
+        return ActionResult::Reject(RejectCode::InvalidPlayer, "玩家已断线，请重新连接");
+    }
+    // 此处仅记录方向。位置由 Tick 统一推进，摇杆事件频率不会改变移动速度。
+    player.direction = ClampDirection(x, y);
     return ActionResult::Ok();
 }
 
@@ -116,6 +118,7 @@ void GameSession::SetConnected(int player_id, bool connected) {
         return;
     }
     Player& player = players_[static_cast<size_t>(player_id)];
+    // 断线保留持有物和位置，恢复连接时也必须重新输入方向。
     player.connected = connected;
     player.direction = {};
     ++revision_;
@@ -132,25 +135,18 @@ ActionResult GameSession::Interact(int player_id) {
     if (!player.connected) {
         return ActionResult::Reject(RejectCode::InvalidPlayer, "玩家已断线，请重新连接");
     }
-    size_t nearest_index = stations_.size();
-    float nearest_distance = std::numeric_limits<float>::max();
-    for (size_t i = 0; i < stations_.size(); ++i) {
-        const Station& station = stations_[i];
-        const float distance = DistanceSquared(player.position, station.center);
-        if (distance <= nearest_distance && CanInteract(player, station)) {
-            nearest_distance = distance;
-            nearest_index = i;
-        }
-    }
-    if (nearest_index == stations_.size()) {
+    // 与界面高亮使用同一距离算法。即使快照滞后，也只以此刻权威位置决定目标。
+    const Station* target = NearestStation(player, stations_);
+    if (!target) {
         return ActionResult::Reject(RejectCode::OutOfRange, "靠近一个工位再操作");
     }
-    Station& nearest = stations_[nearest_index];
+    // target 指向 stations_ 的元素。由地址差取回下标，让修改权留在会话内部。
+    Station& nearest = stations_[static_cast<size_t>(target - stations_.data())];
     ActionResult result = ActionResult::Reject(RejectCode::InvalidStation, "该工位不可操作");
     switch (nearest.type) {
-        case StationType::TomatoSource:
-        case StationType::OnionSource:
-        case StationType::ChickenSource:
+        case StationType::PorkChopSource:
+        case StationType::GreensSource:
+        case StationType::DoughSource:
             result = HandleIngredientSource(player, nearest);
             break;
         case StationType::PlateSource:
@@ -170,6 +166,7 @@ ActionResult GameSession::Interact(int player_id) {
             result = HandleServing(player);
             break;
     }
+    // 失败原因直接回给发起者，成功才写入全员可见的事件日志并更新快照版本。
     if (result.accepted) {
         ++revision_;
         AddEvent(player.name + "：" + result.message);
@@ -178,6 +175,7 @@ ActionResult GameSession::Interact(int player_id) {
 }
 
 void GameSession::Tick(float delta_seconds) {
+    // 同一个闸门冻结移动、加工、订单和关卡计时，暂停时不会漏掉某个计时器。
     if (phase_ != Phase::Playing || !std::isfinite(delta_seconds) || delta_seconds <= 0.0F) {
         return;
     }
@@ -185,14 +183,13 @@ void GameSession::Tick(float delta_seconds) {
         if (!player.connected) {
             continue;
         }
-        // Axis-separated movement prevents tunnelling through corners at fixed steps.
-        const Vec2 horizontal{player.position.x + player.direction.x * kPlayerSpeed * delta_seconds,
-                              player.position.y};
+        // 固定小步长下先试 X 再试 Y。一个方向被挡住时，另一个方向仍能沿墙滑动。
+        const Vec2 offset = player.direction * (kPlayerSpeed * delta_seconds);
+        const Vec2 horizontal = player.position + Vec2{offset.x, 0.0F};
         if (IsWalkable(horizontal)) {
             player.position.x = horizontal.x;
         }
-        const Vec2 vertical{player.position.x,
-                            player.position.y + player.direction.y * kPlayerSpeed * delta_seconds};
+        const Vec2 vertical = player.position + Vec2{0.0F, offset.y};
         if (IsWalkable(vertical)) {
             player.position.y = vertical.y;
         }
@@ -200,22 +197,17 @@ void GameSession::Tick(float delta_seconds) {
     for (Station& station : stations_) {
         AdvanceStation(station, delta_seconds);
     }
-    std::vector<uint64_t> expired;
-    for (Order& order : orders_) {
-        order.remaining_seconds = std::max(0.0F, order.remaining_seconds - delta_seconds);
-        if (order.remaining_seconds <= 0.0F) {
-            expired.push_back(order.id);
+    // erase 返回下一个有效迭代器。先遍历完原订单再批量补单，新增订单不会在本帧被扣时。
+    for (auto it = orders_.begin(); it != orders_.end();) {
+        it->remaining_seconds -= delta_seconds;
+        if (it->remaining_seconds <= 0.0F) {
+            AddEvent("订单 #" + std::to_string(it->id) + " 已超时，不能得分");
+            it = orders_.erase(it);
+        } else {
+            ++it;
         }
     }
-    for (uint64_t id : expired) {
-        auto found = std::find_if(orders_.begin(), orders_.end(),
-                                  [id](const Order& order) { return order.id == id; });
-        if (found != orders_.end()) {
-            AddEvent("订单 #" + std::to_string(id) + " 已超时，不能得分");
-            orders_.erase(found);
-        }
-        SpawnInitialOrders();
-    }
+    SpawnInitialOrders();
     remaining_seconds_ = std::max(0.0F, remaining_seconds_ - delta_seconds);
     ++revision_;
     if (remaining_seconds_ <= 0.0F) {
@@ -223,52 +215,25 @@ void GameSession::Tick(float delta_seconds) {
         for (Player& player : players_) {
             player.direction = {};
         }
-        winner_ = won() ? 1 : -1;
         AddEvent(won() ? "时间到，营业目标达成！" : "时间到，未达到营业目标");
     }
 }
 
 bool GameSession::IsWalkable(const Vec2& position) const {
-    if (!std::isfinite(position.x) || !std::isfinite(position.y) ||
-        position.x < kPlayerRadius || position.y < kPlayerRadius ||
-        position.x > level_.world_size.x - kPlayerRadius ||
-        position.y > level_.world_size.y - kPlayerRadius) {
-        return false;
-    }
-    auto overlaps = [&position](const Vec2& center, const Vec2& half_size) {
-        return std::abs(position.x - center.x) < half_size.x + kPlayerRadius &&
-               std::abs(position.y - center.y) < half_size.y + kPlayerRadius;
-    };
-    for (const Rect& wall : level_.walls) {
-        if (overlaps(wall.center, wall.half_size)) {
-            return false;
-        }
-    }
-    for (const Station& station : stations_) {
-        if (overlaps(station.center, station.half_size)) {
-            return false;
-        }
-    }
-    return true;
+    // 工位的占用会变化，几何位置在整局中固定。与点选寻路共用关卡的碰撞定义。
+    return kitchen::IsWalkable(level_, position);
 }
 
-bool GameSession::CanInteract(const Player& player, const Station& station) const {
-    const float dx = std::max(std::abs(player.position.x - station.center.x) - station.half_size.x,
-                              0.0F);
-    const float dy = std::max(std::abs(player.position.y - station.center.y) - station.half_size.y,
-                              0.0F);
-    return dx * dx + dy * dy <= (kInteractRange - 24.0F) * (kInteractRange - 24.0F);
-}
-
-ActionResult GameSession::HandleIngredientSource(Player& player, Station& station) {
+// 取料台无限供应，不占用台面，因此只需读取工位类型。
+ActionResult GameSession::HandleIngredientSource(Player& player, const Station& station) {
     if (player.held_item.has_value()) {
         return ActionResult::Reject(RejectCode::HandsFull, "手上已有物品，先放下或丢弃");
     }
-    Ingredient ingredient = Ingredient::Tomato;
-    if (station.type == StationType::OnionSource) {
-        ingredient = Ingredient::Onion;
-    } else if (station.type == StationType::ChickenSource) {
-        ingredient = Ingredient::Chicken;
+    Ingredient ingredient = Ingredient::PorkChop;
+    if (station.type == StationType::GreensSource) {
+        ingredient = Ingredient::Greens;
+    } else if (station.type == StationType::DoughSource) {
+        ingredient = Ingredient::Dough;
     }
     player.held_item = Item::Food(ingredient);
     return ActionResult::Ok("取出" + IngredientName(ingredient));
@@ -287,7 +252,7 @@ ActionResult GameSession::HandleTrash(Player& player) {
         return ActionResult::Reject(RejectCode::HandsEmpty, "手上没有可清理的物品");
     }
     player.held_item.reset();
-    return ActionResult::Ok("已清理物品（含烧焦菜品）");
+    return ActionResult::Ok("已清空手中物品");
 }
 
 ActionResult GameSession::HandleProcessor(Player& player, Station& station) {
@@ -296,15 +261,20 @@ ActionResult GameSession::HandleProcessor(Player& player, Station& station) {
         if (player.held_item.has_value()) {
             return ActionResult::Reject(RejectCode::StationOccupied, "工位被占用，先取走上面的物品");
         }
-        player.held_item = station.item;
-        station.item.reset();
+        // 连点时第二次交互可能立即到达。保留加工进度，完工或烧焦后才允许取走。
+        if (station.IsProcessing()) {
+            return ActionResult::Reject(RejectCode::NotReady,
+                                        is_cutting ? "切配中，请稍候" : "加热中，请稍候");
+        }
+        player.held_item.swap(station.item);
         station.elapsed = 0.0F;
-        return ActionResult::Ok("取走工位上的物品");
+        return ActionResult::Ok(player.held_item->IsBurnt() ? "取出焦菜，请送到回收桶" : "取走加工好的食材");
     }
     if (!player.held_item.has_value()) {
         return ActionResult::Reject(RejectCode::HandsEmpty, is_cutting ? "先取一份食材再切配" : "先取食材再加热");
     }
-    Item food = *player.held_item;
+    // 先只读校验，所有前置条件通过后再交换槽位，失败时不会吞掉物品。
+    const Item& food = *player.held_item;
     if (food.kind != ItemKind::Food) {
         return ActionResult::Reject(RejectCode::NeedsFood, "此工位只能处理食材，餐盘请去装盘台");
     }
@@ -323,9 +293,8 @@ ActionResult GameSession::HandleProcessor(Player& player, Station& station) {
             return ActionResult::Reject(RejectCode::NotReady, "食材已熟，及时装到餐盘里");
         }
     }
-    station.item = std::move(food);
+    station.item.swap(player.held_item);
     station.elapsed = 0.0F;
-    player.held_item.reset();
     return ActionResult::Ok(is_cutting ? "开始切配，进度满后取走" : "开始加热，注意及时取出");
 }
 
@@ -333,102 +302,110 @@ ActionResult GameSession::HandleAssembly(Player& player, Station& station) {
     if (!player.held_item.has_value() && !station.item.has_value()) {
         return ActionResult::Reject(RejectCode::HandsEmpty, "先拿餐盘或处理好的食材");
     }
-    if (!player.held_item.has_value()) {
-        player.held_item = station.item;
-        station.item.reset();
-        return ActionResult::Ok("取走装盘台上的物品");
+    // 恰好一个槽位为空时，用同一操作完成“取走”和“放下”。
+    if (!player.held_item || !station.item) {
+        player.held_item.swap(station.item);
+        return ActionResult::Ok(player.held_item ? "取走装盘台上的物品" : "物品已放到装盘台");
     }
-    if (!station.item.has_value()) {
-        station.item = player.held_item;
-        player.held_item.reset();
-        return ActionResult::Ok("物品已放到装盘台");
-    }
-    Item& plate = player.held_item->kind == ItemKind::Plate ? *player.held_item : *station.item;
-    Item& food = player.held_item->kind == ItemKind::Food ? *player.held_item : *station.item;
+    // 允许先放餐盘或先放食材。先按角色区分对象，再用同一套条件校验。
+    const bool holding_food = player.held_item->kind == ItemKind::Food;
+    Item& plate = holding_food ? *station.item : *player.held_item;
+    const Item& food = holding_food ? *player.held_item : *station.item;
     if (plate.kind != ItemKind::Plate || food.kind != ItemKind::Food) {
         return ActionResult::Reject(RejectCode::WrongRecipe, "只支持把食材合并到一个餐盘");
     }
     if (!food.chopped || food.heat != HeatState::Cooked || food.IsBurnt()) {
         return ActionResult::Reject(RejectCode::NotReady, "只能把已切配、已加热且未焦的食材装盘");
     }
-    if (plate.foods.size() >= 4) {
+    if (plate.foods.size() >= kPlateCapacity) {
         return ActionResult::Reject(RejectCode::StationOccupied, "餐盘已满，请核对菜谱");
     }
     plate.foods.push_back(food);
-    if (player.held_item->kind == ItemKind::Food) {
-        player.held_item = plate;
-        station.item.reset();
-    } else {
-        station.item.reset();
+    if (holding_food) {
+        player.held_item = std::move(station.item);
     }
-    return ActionResult::Ok("已合并食材：" + RecipeBook::PlateDescription(plate));
+    station.item.reset();
+    // reset 会销毁台面对象，原先的 plate 引用可能已经失效。成品此时一定在手中。
+    return ActionResult::Ok("已合并食材：" + RecipeBook::PlateDescription(*player.held_item));
 }
 
 ActionResult GameSession::HandleServing(Player& player) {
     if (!player.held_item.has_value()) {
         return ActionResult::Reject(RejectCode::HandsEmpty, "先把完成的菜品放到餐盘再交付");
     }
-    if (player.held_item->kind != ItemKind::Plate || player.held_item->foods.empty()) {
-        return ActionResult::Reject(RejectCode::WrongRecipe, "出餐口只接受装有完成菜品的餐盘");
-    }
+    // 先识别手中的焦菜，即使它没有装盘，也应提示直接清理。
     if (player.held_item->IsBurnt()) {
         return ActionResult::Reject(RejectCode::WrongRecipe, "烧焦菜品不可交付，请去回收桶清理");
     }
-    const Order* match = nullptr;
-    for (const Order& order : orders_) {
-        if (order.remaining_seconds <= 0.0F || !RecipeBook::Matches(*player.held_item, order.recipe)) {
+    if (player.held_item->kind != ItemKind::Plate || player.held_item->foods.empty()) {
+        return ActionResult::Reject(RejectCode::WrongRecipe, "出餐口只接受装有完成菜品的餐盘");
+    }
+    auto match = orders_.end();
+    for (auto it = orders_.begin(); it != orders_.end(); ++it) {
+        if (it->remaining_seconds <= 0.0F || !RecipeBook::Matches(*player.held_item, it->recipe)) {
             continue;
         }
-        // Deterministic ambiguous-order rule: nearest deadline, then creation ID.
-        if (match == nullptr || order.remaining_seconds < match->remaining_seconds ||
-            (order.remaining_seconds == match->remaining_seconds && order.id < match->id)) {
-            match = &order;
+        // 同菜多单优先救最紧急的一单，时间相等时按编号选先生成的订单。
+        if (match == orders_.end() || it->remaining_seconds < match->remaining_seconds ||
+            (it->remaining_seconds == match->remaining_seconds && it->id < match->id)) {
+            match = it;
         }
     }
-    if (match == nullptr) {
+    if (match == orders_.end()) {
         return ActionResult::Reject(RejectCode::OrderUnavailable,
                                     "错单：没有匹配的未超时订单，餐盘仍在你手中");
     }
+    // erase 使被删除的迭代器失效。先保留日志和判分所需的值，再结算一次。
     const uint64_t order_id = match->id;
     const int points = RecipeBook::Get(match->recipe).points;
-    orders_.erase(std::find_if(orders_.begin(), orders_.end(),
-                               [order_id](const Order& order) { return order.id == order_id; }));
+    const bool first_mission = !mission_completed_ && match->recipe == level_.mission_recipe;
+    orders_.erase(match);
     score_ += points;
+    std::string message = "交付订单 #" + std::to_string(order_id) + "，+" + std::to_string(points) + " 分";
+    // 仅在有效订单结算后发奖。标记归会话所有，双人合作中另一位玩家也无法重复领取。
+    if (first_mission) {
+        mission_completed_ = true;
+        score_ += kMissionBonus;
+        message += " · " + level_.mission_name + " +" + std::to_string(kMissionBonus) + " 分";
+    }
     player.held_item.reset();
     SpawnInitialOrders();
-    AddEvent("正确交付订单 #" + std::to_string(order_id) + "，+" + std::to_string(points) + " 分");
-    return ActionResult::Ok("交付成功，+" + std::to_string(points) + " 分");
+    // Interact 统一把反馈写进事件日志，避免每次交单产生两条提示。
+    return ActionResult::Ok(std::move(message));
 }
 
 void GameSession::AdvanceStation(Station& station, float delta_seconds) {
     if (!station.item.has_value() || station.item->kind != ItemKind::Food) {
         return;
     }
-    if (station.type == StationType::CuttingBoard &&
-        !station.item->chopped && station.elapsed < kCutSeconds) {
-        station.elapsed = std::min(kCutSeconds, station.elapsed + delta_seconds);
-        if (station.elapsed >= kCutSeconds) {
+    // 30 Hz 的浮点步长累加到 4 秒时可能略小于 4，避免进度显示已满但取不出来。
+    constexpr float kTimeTolerance = 0.00001F;
+    if (station.type == StationType::CuttingBoard && !station.item->chopped) {
+        station.elapsed += delta_seconds;
+        if (station.elapsed + kTimeTolerance >= kCutSeconds) {
+            station.elapsed = kCutSeconds;
             station.item->chopped = true;
             AddEvent("切配完成：" + IngredientName(station.item->ingredient));
         }
-    } else if (station.type == StationType::Stove && station.item->heat == HeatState::Raw) {
-        station.elapsed = std::min(kBurnSeconds, station.elapsed + delta_seconds);
-        if (station.elapsed >= kCookSeconds) {
-            station.item->heat = HeatState::Cooked;
-            AddEvent("加热完成，请尽快取出：" + IngredientName(station.item->ingredient));
-        }
-    } else if (station.type == StationType::Stove && station.item->heat == HeatState::Cooked) {
-        station.elapsed = std::min(kBurnSeconds, station.elapsed + delta_seconds);
-        if (station.elapsed >= kBurnSeconds) {
+    } else if (station.type == StationType::Stove && station.item->heat != HeatState::Burnt) {
+        // 同一只钟先后触发熟、焦。一次推进若跨过两个阈值，直接落在最终状态。
+        station.elapsed += delta_seconds;
+        if (station.elapsed + kTimeTolerance >= kBurnSeconds) {
+            station.elapsed = kBurnSeconds;
             station.item->heat = HeatState::Burnt;
             AddEvent("食物烧焦了！请清理炉灶");
+        } else if (station.item->heat == HeatState::Raw && station.elapsed + kTimeTolerance >= kCookSeconds) {
+            station.elapsed = std::max(kCookSeconds, station.elapsed);
+            station.item->heat = HeatState::Cooked;
+            AddEvent("加热完成，请尽快取出：" + IngredientName(station.item->ingredient));
         }
     }
 }
 
 void GameSession::AddEvent(std::string event) {
     event_log_.push_back(std::move(event));
-    if (event_log_.size() > 40) {
+    // 事件会随快照广播。丢弃最旧记录，避免包体随操作次数无限增长。
+    if (event_log_.size() > kEventHistoryLimit) {
         event_log_.erase(event_log_.begin());
     }
 }
@@ -437,13 +414,15 @@ void GameSession::SpawnInitialOrders() {
     if (level_.order_sequence.empty()) {
         return;
     }
-    // The preset sequence is cycled so a long level never runs out of orders.
-    // max_orders also gives each map a demonstrably different order combination.
+    // 开局、交付与超时复用补单逻辑。对菜谱序列取模，订单编号则持续递增。
     const size_t capacity = static_cast<size_t>(std::clamp(level_.max_orders, 2, 4));
     while (orders_.size() < capacity) {
         const RecipeId id = level_.order_sequence[next_recipe_index_ % level_.order_sequence.size()];
         ++next_recipe_index_;
-        orders_.push_back({next_order_id_++, id, level_.order_seconds, level_.order_seconds});
+        // 双食材菜要多走一趟切配、加热、合盘路线。只延长这张小票，不改变关卡总时长。
+        const bool double_dish = RecipeBook::Get(id).required_foods.size() > 1;
+        const float seconds = level_.order_seconds + (double_dish ? kExtraPrepSeconds : 0.f);
+        orders_.push_back({next_order_id_++, id, seconds, seconds});
     }
 }
 

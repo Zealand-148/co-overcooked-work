@@ -3,19 +3,24 @@
     android:height="96dp"
     android:viewportWidth="96"
     android:viewportHeight="96">
+    <!-- 与游戏场景共用的同济蓝、暖白和辣油橙。路径按从后到前的顺序叠放。 -->
     <path
-        android:fillColor="#C45D3A"
-        android:pathData="M8,8 L88,8 L88,88 L8,88 Z" />
+        android:fillColor="#005799"
+        android:pathData="M24,4 H72 Q92,4 92,24 V72 Q92,92 72,92 H24 Q4,92 4,72 V24 Q4,4 24,4 Z" />
     <path
-        android:fillColor="#FFF1D0"
-        android:pathData="M20,54 A28,28 0 0,0 76,54 Z" />
+        android:fillColor="#103451"
+        android:pathData="M17,49 Q23,63 40,67 L40,79 L53,92 H72 Q92,92 92,72 V61 L73,42 Z" />
+    <!-- 三缕蒸汽在小尺寸桌面图标上仍保留独立的负空间。 -->
     <path
-        android:fillColor="#FFF1D0"
-        android:pathData="M76,48 L92,48 L92,56 L76,56 Z" />
+        android:fillColor="#FFFAED"
+        android:pathData="M34,18 C23,25 38,29 31,36 C45,30 31,24 34,18 Z M49,12 C35,22 54,26 45,35 C62,27 44,20 49,12 Z M63,18 C52,25 67,29 60,36 C74,30 60,24 63,18 Z" />
     <path
-        android:fillColor="#8FCE9D"
-        android:pathData="M33,38 A9,9 0 1,1 51,38 A9,9 0 1,1 33,38 Z" />
+        android:fillColor="#FFFAED"
+        android:pathData="M16,48 C16,35 80,35 80,48 Q78,67 60,73 L60,76 Q60,79 57,79 H39 Q36,79 36,76 V73 Q18,67 16,48 Z" />
     <path
-        android:fillColor="#F0A94C"
-        android:pathData="M52,34 A7,7 0 1,1 66,34 A7,7 0 1,1 52,34 Z" />
+        android:fillColor="#EE682F"
+        android:pathData="M22,48 C22,41 74,41 74,48 C74,55 22,55 22,48 Z" />
+    <path
+        android:fillColor="#005799"
+        android:pathData="M24,55 Q48,62 72,55 Q66,70 48,70 Q30,70 24,55 Z" />
 </vector>

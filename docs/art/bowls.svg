@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="256" viewBox="0 0 512 256">
+<title>双人角色 · 食堂搪瓷碗</title>
+<g transform="translate(0 0)" stroke="#103451" stroke-width="10" stroke-linejoin="round" stroke-linecap="round">
+ <!-- 布鞋，短手柄与碗沿。蓝碗添葱，橙碗插竹筷。 -->
+ <path fill="#48bdf2" d="M91 185L81 208C52 212 51 235 79 235H105L110 195ZM145 191L150 235H184C208 235 195 211 173 208L165 185Z"/>
+ <path d="M48 142Q12 112 10 146Q10 176 47 167M207 141Q240 111 244 140Q248 168 210 167" fill="#fff2d5"/>
+ <path d="M131 67Q71 58 71 22Q109 15 131 52Q141 8 184 12Q175 51 131 67" fill="#84bf4c"/>
+ <path fill="#fffbec" d="M38 112Q20 76 54 67Q57 39 92 45Q115 21 143 43Q170 31 182 58Q213 48 213 83Q231 92 210 116Z"/>
+ <path d="M65 85L75 81M97 61L102 66M144 63L152 62M169 84L181 79M123 87L130 85" stroke-width="7" stroke="#e8be83"/>
+ <path fill="#1866a2" d="M31 107Q40 196 92 199L96 205H159L166 197Q216 186 224 108Z"/>
+ <path d="M43 116C60 187 83 188 131 188Q186 189 209 119Z" fill="#48bdf2" stroke="none"/>
+ <path d="M31 96Q7 105 30 122Q132 139 225 122Q246 109 225 96Q123 105 31 96Z" fill="#fff1c6"/>
+ <path d="M94 148V158M161 148V158" stroke-width="13"/>
+ <path d="M111 162Q127 182 144 162" stroke-width="8" fill="none"/>
+ <path d="M68 157L79 160M177 159L189 156" stroke-width="7" stroke="#ffa889"/>
+</g>
+<g transform="translate(256 0)" stroke="#103451" stroke-width="10" stroke-linejoin="round" stroke-linecap="round">
+ <!-- 布鞋，短手柄与碗沿。蓝碗添葱，橙碗插竹筷。 -->
+ <path fill="#ff913f" d="M91 185L81 208C52 212 51 235 79 235H105L110 195ZM145 191L150 235H184C208 235 195 211 173 208L165 185Z"/>
+ <path d="M48 142Q12 112 10 146Q10 176 47 167M207 141Q240 111 244 140Q248 168 210 167" fill="#fff2d5"/>
+ <path d="M154 85L187 14L198 16L168 90M178 88L223 26L233 34L190 95" fill="#efb641"/>
+ <path fill="#fffbec" d="M38 112Q20 76 54 67Q57 39 92 45Q115 21 143 43Q170 31 182 58Q213 48 213 83Q231 92 210 116Z"/>
+ <path d="M65 85L75 81M97 61L102 66M144 63L152 62M169 84L181 79M123 87L130 85" stroke-width="7" stroke="#e8be83"/>
+ <path fill="#d34927" d="M31 107Q40 196 92 199L96 205H159L166 197Q216 186 224 108Z"/>
+ <path d="M43 116C60 187 83 188 131 188Q186 189 209 119Z" fill="#ff913f" stroke="none"/>
+ <path d="M31 96Q7 105 30 122Q132 139 225 122Q246 109 225 96Q123 105 31 96Z" fill="#fff1c6"/>
+ <path d="M94 148V158M161 148V158" stroke-width="13"/>
+ <path d="M111 162Q127 182 144 162" stroke-width="8" fill="none"/>
+ <path d="M68 157L79 160M177 159L189 156" stroke-width="7" stroke="#ffa889"/>
+</g></svg>
