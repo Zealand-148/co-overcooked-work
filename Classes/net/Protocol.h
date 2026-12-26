@@ -33,6 +33,8 @@ struct GameSnapshot {
     int score{0};
     int target_score{0};
     bool won{false};
+    // 1907 anniversary rule variant reported by the authoritative host.
+    bool anniversary{false};
     std::vector<Player> players;
     std::vector<Station> stations;
     std::vector<Order> orders;

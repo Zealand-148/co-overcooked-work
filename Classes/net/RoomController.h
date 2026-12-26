@@ -25,7 +25,7 @@ struct QueuedRequest {
 // Thread-safe boundary between network workers and Cocos' frame/update thread.
 class RoomController {
 public:
-    RoomController(LevelId level_id, bool coop);
+    RoomController(LevelId level_id, bool coop, bool anniversary = false);
 
     JoinDecision Join(const std::string& name, const std::string& token);
     void MarkConnected(int player_id, bool connected);

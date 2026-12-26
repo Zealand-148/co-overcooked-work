@@ -7,6 +7,7 @@
 #include "core/Recipe.h"
 #include "ui/MainScene.h"
 #include "ui/KitchenArt.h"
+#include "ui/TongjiTheme.h"
 
 USING_NS_CC;
 
@@ -19,6 +20,7 @@ struct RuntimeRequest {
     bool coop{false};
     std::string host;
     bool reconnect{false};
+    bool anniversary{false};
 };
 RuntimeRequest request;
 
@@ -30,8 +32,9 @@ std::string format_time(float seconds) {
 
 }  // namespace
 
-Scene* KitchenScene::Create(LevelId level, bool coop, const std::string& host, bool reconnect) {
-    request = {level, coop, host, reconnect};
+Scene* KitchenScene::Create(LevelId level, bool coop, const std::string& host, bool reconnect,
+                            bool anniversary) {
+    request = {level, coop, host, reconnect, anniversary};
     KitchenScene* scene = new (std::nothrow) KitchenScene();
     if (scene != nullptr && scene->init()) {
         scene->autorelease();
@@ -69,7 +72,7 @@ void KitchenScene::StartRuntime() {
         ConnectGuest();
         return;
     }
-    room_ = std::make_unique<RoomController>(requested_level_, mode_ == PlayMode::Host);
+    room_ = std::make_unique<RoomController>(requested_level_, mode_ == PlayMode::Host, request.anniversary);
     snapshot_ = room_->Snapshot();
     last_rendered_revision_ = snapshot_->revision;
     // Solo mode needs no lobby handshake; co-op keeps the ready/start gates.
@@ -113,28 +116,27 @@ void KitchenScene::ConnectGuest() {
 }
 
 void KitchenScene::BuildInterface() {
-    const Color3B pine(25, 65, 61), paper(255, 249, 229), gold(255, 205, 103);
-    const Color3B jade(37, 113, 92);
     const auto left = TextHAlignment::LEFT;
-    Panel(this, 0, 0, 1280, 720, Color4F(pine));
-    Panel(this, 0, 607, 1280, 113, Color4F(.07F, .18F, .18F, 1));
-    time_label_ = Text(this, "--:--", 26, 675, 38, paper, left);
-    score_label_ = Text(this, "", 27, 632, 19, gold, left);
+    Panel(this, 0, 0, 1280, 720, Rgba(kBlueDeep));
+    Panel(this, 0, 607, 1280, 113, Rgba(kNight));
+    Panel(this, 0, 605, 1280, 2, Rgba(kGold, .75F));
+    time_label_ = Text(this, "--:--", 26, 675, 38, kCream, left);
+    score_label_ = Text(this, "", 27, 632, 19, kGold, left);
     for (size_t i = 0; i < tickets_.size(); ++i) {
         auto& ticket = tickets_[i];
         ticket.root = Node::create();
         addChild(ticket.root, 4);
         ticket.root->setPosition({201 + 228.F * i, 617});
-        Panel(ticket.root, 0, 0, 217, 94, Color4F(paper));
-        ticket.name = Text(ticket.root, "", 11, 73, 21, pine, left);
-        ticket.time = Text(ticket.root, "", 206, 73, 20, jade, TextHAlignment::RIGHT);
-        ticket.brief = Text(ticket.root, "", 11, 46, 15, pine, left);
-        ticket.points = Text(ticket.root, "", 11, 22, 15, jade, left);
+        Panel(ticket.root, 0, 0, 217, 94, Rgba(kPaper), Rgba(kBluePale));
+        ticket.name = Text(ticket.root, "", 11, 73, 21, kInk, left);
+        ticket.time = Text(ticket.root, "", 206, 73, 20, kTeal, TextHAlignment::RIGHT);
+        ticket.brief = Text(ticket.root, "", 11, 46, 15, kMuted, left);
+        ticket.points = Text(ticket.root, "", 11, 22, 15, kBlue, left);
         ticket.progress = DrawNode::create();
         ticket.root->addChild(ticket.progress);
         ticket.root->setVisible(false);
     }
-    pause_button_ = Button::Create("暂停", {1137, 638}, {116, 55}, [this] { Send("pause", true); }, jade);
+    pause_button_ = Button::Create("暂停", {1137, 638}, {116, 55}, [this] { Send("pause", true); }, kBlueSoft);
     addChild(pause_button_, 4);
     static_map_ = Node::create();
     addChild(static_map_, 1);
@@ -148,32 +150,32 @@ void KitchenScene::BuildInterface() {
         avatar.shadow = DrawNode::create();
         avatar.shadow->drawSegment({-9, 0}, {9, 0}, 9, Color4F(.18F, .13F, .1F, .36F));
         addChild(avatar.shadow, 3);
-        avatar.tag = Text(this, "", 0, 0, 14, pine);
+        avatar.tag = Text(this, "", 0, 0, 14, kInk);
         avatar.chef->setVisible(false);
         avatar.shadow->setVisible(false);
     }
-    Panel(this, 1032, 377, 226, 211, Color4F(paper));
-    role_label_ = Text(this, "主厨", 1145, 552, 22, pine);
-    Text(this, "手持物品", 1145, 509, 16, jade);
-    held_label_ = Text(this, "空手", 1145, 451, 21, pine);
+    Panel(this, 1032, 377, 226, 211, Rgba(kPaper));
+    role_label_ = Text(this, "主厨", 1145, 552, 22, kInk);
+    bonus_label_ = Text(this, "", 1145, 529, 15, kSakuraDeep);
+    Text(this, "手持物品", 1145, 506, 15, kBlue);
+    held_label_ = Text(this, "空手", 1145, 449, 21, kInk);
     held_label_->setDimensions(204, 103);
-    event_label_ = Text(this, "欢迎来到厨房", 1145, 316, 19, gold);
+    event_label_ = Text(this, "欢迎来到厨房", 1145, 316, 19, kCoral);
     event_label_->setDimensions(210, 99);
-    network_label_ = Text(this, "单人模式", 1145, 228, 16, paper);
+    network_label_ = Text(this, "单人模式", 1145, 228, 15, kMuted);
     network_label_->setDimensions(215, 68);
-    action_button_ = Button::Create("交互", {1032, 99}, {226, 68}, [this] { Send("interact"); },
-                                    Color3B(174, 62, 31));
+    action_button_ = Button::Create("交互", {1032, 99}, {226, 68}, [this] { Send("interact"); }, kCoral);
     addChild(action_button_, 4);
     reconnect_button_ = Button::Create("重连", {1032, 99}, {226, 68}, [this] {
         use_saved_token_ = true;
         ConnectGuest();
-    }, jade);
+    }, kTeal);
     reconnect_button_->setVisible(false);
     addChild(reconnect_button_, 30);
-    addChild(Button::Create("返回菜单", {1032, 26}, {226, 52}, [this] { ReturnToMenu(); }, jade), 4);
-    hint_ = Text(this, "", 815, 34, 20, gold);
+    addChild(Button::Create("返回菜单", {1032, 26}, {226, 52}, [this] { ReturnToMenu(); }, kSlate), 4);
+    hint_ = Text(this, "", 815, 34, 20, kGold);
 #if CC_TARGET_PLATFORM == CC_PLATFORM_WIN32
-    Text(this, "WASD / 方向键   移动       E / 空格   交互       Esc   暂停", 29, 34, 19, paper, left);
+    Text(this, "WASD / 方向键   移动       E / 空格   交互       Esc   暂停", 29, 34, 19, kCream, left);
     using Key = EventKeyboard::KeyCode;
     auto* keyboard = EventListenerKeyboard::create();
     keyboard->onKeyPressed = [this](Key key, Event*) {
@@ -193,7 +195,7 @@ void KitchenScene::BuildInterface() {
                                               [this](EventCustom*) { PauseFromLifecycle(); });
     _eventDispatcher->addEventListenerWithSceneGraphPriority(focus, this);
 #else
-    Text(this, "左下移动  /  右下交互", 374, 57, 20, paper);
+    Text(this, "左下移动  /  右下交互", 374, 57, 20, kCream);
     joystick_base_ = DrawNode::create();
     joystick_base_->drawSolidCircle({103, 75}, 64, 0, 48, Color4F(0.38F, 0.39F, 0.41F, 0.36F));
     addChild(joystick_base_, 5);
@@ -244,8 +246,10 @@ void KitchenScene::ResetInput() {
 
 void KitchenScene::RebuildMap() {
     static_map_->removeAllChildren();
-    DrawKitchen(static_map_, BuildLevel(snapshot_->level_id), world_origin_, world_scale_);
+    DrawKitchen(static_map_, LevelForSession(snapshot_->level_id, snapshot_->anniversary),
+                world_origin_, world_scale_);
     rendered_level_ = snapshot_->level_id;
+    rendered_anniversary_ = snapshot_->anniversary;
 }
 
 void KitchenScene::UpdateOrders(const GameSnapshot& state) {
@@ -256,7 +260,7 @@ void KitchenScene::UpdateOrders(const GameSnapshot& state) {
         const auto& order = state.orders[i];
         const auto& recipe = RecipeBook::Get(order.recipe);
         const bool urgent = order.remaining_seconds < 12;
-        const Color3B color = urgent ? Color3B(182, 49, 32) : Color3B(37, 113, 92);
+        const Color3B color = urgent ? kCoral : kTeal;
         ticket.name->setString(recipe.name);
         ticket.time->setString((urgent ? "! " : "") + format_time(order.remaining_seconds));
         ticket.time->setTextColor(Color4B(color));
@@ -307,29 +311,57 @@ void KitchenScene::UpdateStations(const GameSnapshot& state, const Player* mine)
         }
         if (!station.item) continue;
         const auto& item = *station.item;
-        const bool stove = station.type == StationType::Stove;
-        const bool cutting = station.type == StationType::CuttingBoard;
-        const bool hot = stove && item.heat == HeatState::Cooked;
-        const float duration = cutting ? kCutSeconds : kCookSeconds;
-        const float ratio = hot ? (kBurnSeconds - station.elapsed) / (kBurnSeconds - kCookSeconds)
-                                : station.elapsed / duration;
-        const Color4F color = item.IsBurnt() || hot ? Color4F(.84F, .18F, .11F, 1)
-                                                    : Color4F(.09F, .38F, .33F, 1);
+        const bool processor = IsProcessorStation(station.type);
+        const bool prep = IsPrepStation(station.type);
+        const bool heated = IsHeatedStation(station.type);
+        const float duration = ProcessorSeconds(station.type);
+        const Color4F ready_red(.71F, .19F, .13F, 1);
+        Color4F color = Rgba(kTeal);
+        bool show_bar = false;
+        float ratio = 0.F;
         std::string caption = DescribeItem(&item);
-        if (stove || cutting) {
-            caption = IngredientName(item.ingredient);
-            if (item.IsBurnt()) caption += " 已焦";
-            else if (hot) caption += " 快取 " + std::to_string(static_cast<int>(std::ceil(kBurnSeconds - station.elapsed)));
-            else caption += cutting ? (item.chopped ? " 已切" : " 切配") : " 加热";
+        if (processor) {
+            const bool soybean_milk = station.type == StationType::SoyMilkMachine &&
+                                      item.heat != HeatState::Raw;
+            caption = soybean_milk ? "豆浆" : IngredientName(item.ingredient);
+            if (prep) {
+                if (item.IsBurnt()) {
+                    caption += " 已焦";
+                    color = ready_red;
+                } else if (item.chopped) {
+                    caption += station.type == StationType::Marinate ? " 已腌" : " 已切";
+                    color = Rgba(kTeal);
+                } else {
+                    caption += " " + StationActionName(station.type);
+                    color = Rgba(kBlue);
+                    show_bar = true;
+                    ratio = duration > 0.F ? station.elapsed / duration : 0.F;
+                }
+            } else if (heated) {
+                if (item.IsBurnt()) {
+                    caption += " 已焦";
+                    color = ready_red;
+                } else if (item.heat == HeatState::Cooked) {
+                    caption += " 快取 " + std::to_string(static_cast<int>(
+                        std::ceil(std::max(0.F, kBurnSeconds - station.elapsed))));
+                    color = ready_red;
+                    show_bar = true;
+                    ratio = (kBurnSeconds - station.elapsed) / kBurnSeconds;
+                } else {
+                    caption += " " + StationActionName(station.type);
+                    color = Color4F(.78F, .36F, .14F, 1);
+                    show_bar = true;
+                    ratio = duration > 0.F ? station.elapsed / duration : 0.F;
+                }
+            }
         }
         const float y = p.y + (station.center.y > 430 ? 8.F : 0.F);
-        const float w = cutting || stove ? 98.F : 128.F;
+        const float w = processor ? 104.F : 128.F;
         Panel(dynamic_map_, p.x - w/2, y - 15, w, 30, color);
         auto* label = Text(dynamic_map_, caption, p.x, y, 15, Color3B::WHITE);
         if (label->getContentSize().width > w - 6) label->setScale((w - 6) / label->getContentSize().width);
-        if ((cutting || stove) && !item.IsBurnt())
-            Panel(dynamic_map_, p.x - w/2, y + 15, w * std::clamp(ratio, 0.F, 1.F), 5,
-                  Color4F(1, .79F, .24F, 1));
+        if (show_bar && !item.IsBurnt())
+            Panel(dynamic_map_, p.x - w/2, y + 15, w * std::clamp(ratio, 0.F, 1.F), 5, Rgba(kGold));
     }
     hint_->setString(nearest ? "当前工位   " + StationName(nearest->type) : "靠近工位进行操作");
     if (!nearest) return;
@@ -349,12 +381,28 @@ void KitchenScene::RefreshView() {
         return;
     }
     const GameSnapshot& state = *snapshot_;
-    if (!rendered_level_.has_value() || *rendered_level_ != state.level_id) RebuildMap();
+    if (!rendered_level_.has_value() || *rendered_level_ != state.level_id ||
+        !rendered_anniversary_.has_value() || *rendered_anniversary_ != state.anniversary) {
+        RebuildMap();
+    }
     score_label_->setString("得分 " + std::to_string(state.score) + " / " + std::to_string(state.target_score));
     time_label_->setString(format_time(state.remaining_seconds));
-    time_label_->setTextColor(state.remaining_seconds < 30 ? Color4B(255, 130, 103, 255)
-                                                           : Color4B::WHITE);
-    role_label_->setString(mode_ == PlayMode::Solo ? "单人主厨" : player_id_ == 0 ? "P1 房主（蓝色）" : "P2 伙伴（橙色）");
+    time_label_->setTextColor(state.remaining_seconds < 30 ? Color4B(kCoral)
+                                                           : Color4B(kCream));
+    role_label_->setString(mode_ == PlayMode::Solo ? "单人主厨" : player_id_ == 0 ? "P1 房主（蓝色）" : "P2 伙伴（粉色）");
+    if (bonus_label_ != nullptr) {
+        const bool both_online = state.players.size() == 2 && state.players[0].connected &&
+                                 state.players[1].connected;
+        std::string badge;
+        if (both_online) badge = "同舟共济 +20%";
+        if (state.anniversary) badge = badge.empty() ? "校庆日 1907" : badge + " · 1907";
+        if (badge.empty()) badge = BuildLevel(state.level_id).spring_season ? "樱花季限定" : "单人经营";
+        bonus_label_->setString(badge);
+        bonus_label_->setTextColor(Color4B(state.anniversary ? kCoral
+                                         : both_online || BuildLevel(state.level_id).spring_season
+                                               ? kSakuraDeep
+                                               : kMuted));
+    }
     UpdateOrders(state);
     const auto mine = std::find_if(state.players.begin(), state.players.end(),
                                    [this](const Player& player) { return player.id == player_id_; });
@@ -392,7 +440,9 @@ void KitchenScene::RefreshNetworkStatus() {
     if (network_label_ == nullptr) return;
     RefreshConnectionControls();
     if (mode_ == PlayMode::Solo) {
-        network_label_->setString(requested_level_ == LevelId::SunnyKitchen ? "01   阳光小厨" : "02   环岛餐厅");
+        const int number = static_cast<int>(requested_level_);
+        network_label_->setString((number < 10 ? "0" : "") + std::to_string(number) + "   " +
+                                  BuildLevel(requested_level_).name);
     } else if (mode_ == PlayMode::Host) network_label_->setString("局域网房主\n" + local_ip_ + " : 47077");
     else if (connected_) network_label_->setString("已连接 " + host_address_ + "\n延迟 " +
             (latency_ms_ < 0 ? "测量中" : std::to_string(latency_ms_) + " ms"));
@@ -429,14 +479,21 @@ void KitchenScene::RefreshPhaseOverlay() {
     rendered_phase_ = phase;
     UpdateChefs(0);
     if (phase == Phase::Playing) return;
-    AddModalShield(modal_, Color4B(33, 30, 27, phase == Phase::Lobby ? 115 : 190));
-    Panel(modal_, 292, 128, 696, 486, Color4F(1.0F, 0.98F, 0.92F, 1));
+    AddModalShield(modal_, Color4B(6, 20, 40, phase == Phase::Lobby ? 115 : 190));
+    Panel(modal_, 292, 128, 696, 486, Rgba(kPaper));
+    Panel(modal_, 292, 610, 696, 4, Rgba(kSakura));
+    const KitchenLevel level = BuildLevel(snapshot_->level_id);
     if (phase == Phase::Lobby) {
         // The guest does not know the host's map until join_ok arrives, so the
         // lobby title must come from the authoritative snapshot, not the request.
-        Text(modal_, snapshot_->level_id == LevelId::SunnyKitchen ? "阳光小厨 · 营业准备" : "环岛餐厅 · 营业准备",
-             640, 568, 35);
-        modal_detail_ = Text(modal_, "", 640, 469, 22);
+        Text(modal_, std::string(snapshot_->anniversary ? "校庆日 · " : "") + level.name + " · 营业准备",
+             640, 566, 33, kInk)->enableBold();
+        Text(modal_, snapshot_->anniversary
+                         ? "校庆日 1907：目标 +15% · 订单更快"
+                         : level.spring_season ? "樱花季限定：青团与樱花糕上架"
+                                               : "双人同舟共济：共同经手同一餐盘 +20%",
+             640, 520, 16, kSakuraDeep);
+        modal_detail_ = Text(modal_, "", 640, 462, 21, kInk);
         refreshLobby();
         lobby_ready_ = Button::Create("准备 / 取消准备", {380, 301}, {246, 67}, [this] {
             bool ready = false;
@@ -446,43 +503,61 @@ void KitchenScene::RefreshPhaseOverlay() {
                 }
             }
             Send("ready", ready);
-        }, Color3B(67, 133, 112));
+        }, kTeal);
         modal_->addChild(lobby_ready_, 25);
         if (mode_ != PlayMode::Guest) {
             lobby_start_ = Button::Create("开始营业", {666, 301}, {226, 67}, [this] { Send("start"); },
-                                          Color3B(197, 95, 57));
+                                          kCoral);
             modal_->addChild(lobby_start_, 25);
         } else {
-            Text(modal_, "等待房主开始营业", 776, 334, 21, Color3B(120, 104, 87));
+            Text(modal_, "等待房主开始营业", 776, 334, 21, kMuted);
         }
         Button* back = Button::Create("返回菜单", {515, 184}, {250, 55}, [this] { ReturnToMenu(); },
-                                       Color3B(111, 108, 99));
+                                       kSlate);
         modal_->addChild(back, 25);
     } else if (phase == Phase::Paused) {
-        Text(modal_, "营业已暂停", 640, 534, 42);
-        Text(modal_, "关卡、订单及加工计时全部停止", 640, 473, 24, Color3B(115, 97, 78));
+        Text(modal_, "营业已暂停", 640, 534, 40, kInk)->enableBold();
+        Text(modal_, "关卡、订单及加工计时全部停止", 640, 473, 23, kMuted);
         Button* resume = Button::Create("继续营业", {373, 335}, {245, 68}, [this] { Send("pause", false); },
-                                         Color3B(66, 134, 109));
+                                         kTeal);
         modal_->addChild(resume, 25);
         Button* restart = Button::Create("重新开始", {655, 335}, {245, 68}, [this] { Send("restart"); },
-                                          Color3B(191, 96, 55));
+                                          kCoral);
         restart->setVisible(mode_ != PlayMode::Guest);
         modal_->addChild(restart, 25);
         Button* back = Button::Create("返回菜单", {515, 191}, {250, 56}, [this] { ReturnToMenu(); },
-                                       Color3B(111, 108, 99));
+                                       kSlate);
         modal_->addChild(back, 25);
     } else {
-        Text(modal_, snapshot_->won ? "营业目标达成" : "营业结束 · 继续加油", 640, 529, 41,
-             snapshot_->won ? Color3B(47, 133, 99) : Color3B(175, 86, 52));
+        const bool won = snapshot_->won;
+        const Color3B result_color = won ? kTeal : kCoral;
+        const Color3B stamp_color = won ? kSakuraDeep : kSlate;
+        Text(modal_, won ? "营业目标达成" : "营业结束 · 继续加油", 640, 529, 39, result_color)->enableBold();
         Text(modal_, "本局得分  " + std::to_string(snapshot_->score) + " / 目标 " +
-             std::to_string(snapshot_->target_score), 640, 449, 29);
-        Text(modal_, "已完成一局，可以重新挑战或选择其他厨房", 640, 397, 21, Color3B(115, 99, 80));
+             std::to_string(snapshot_->target_score), 640, 452, 28, kInk);
+        std::string note;
+        if (snapshot_->anniversary) note = "校庆日 1907 特别营业";
+        if (mode_ != PlayMode::Solo) note = note.empty() ? "双人同舟共济营业" : note + " · 双人同舟共济";
+        if (level.spring_season) note = note.empty() ? "樱花季限定菜单" : note + " · 樱花季限定";
+        if (!note.empty()) Text(modal_, note, 640, 410, 17, kSakuraDeep);
+        Text(modal_, "已完成一局，可以重新挑战或选择其他厨房", 640, 372, 20, kMuted);
+        auto* stamp = Node::create();
+        stamp->setPosition({892, 514});
+        stamp->setRotation(-11);
+        modal_->addChild(stamp, 22);
+        auto* seal = DrawNode::create();
+        seal->drawSolidCircle(Vec2::ZERO, 46, 0, 48, Rgba(won ? kSakura : kSlate, .12F));
+        seal->drawCircle(Vec2::ZERO, 46, 0, 48, false, Rgba(stamp_color, .92F));
+        seal->drawCircle(Vec2::ZERO, 39, 0, 48, false, Rgba(stamp_color, .55F));
+        stamp->addChild(seal);
+        Text(stamp, "同济", 0, 8, 20, stamp_color)->enableBold();
+        Text(stamp, "1907", 0, -15, 14, stamp_color);
         Button* restart = Button::Create("再来一局", {373, 277}, {245, 68}, [this] { Send("restart"); },
-                                          Color3B(66, 134, 109));
+                                          kTeal);
         restart->setVisible(mode_ != PlayMode::Guest);
         modal_->addChild(restart, 25);
         Button* back = Button::Create("返回菜单", {655, 277}, {245, 68}, [this] { ReturnToMenu(); },
-                                       Color3B(191, 96, 55));
+                                       kCoral);
         modal_->addChild(back, 25);
     }
 }

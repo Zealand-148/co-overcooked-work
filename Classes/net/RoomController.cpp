@@ -26,8 +26,8 @@ RejectCode ValidateCommand(int player_id, bool owner) {
 
 }  // namespace
 
-RoomController::RoomController(LevelId level_id, bool coop)
-    : session_(level_id, coop ? 2 : 1), coop_(coop) {
+RoomController::RoomController(LevelId level_id, bool coop, bool anniversary)
+    : session_(level_id, coop ? 2 : 1, anniversary), coop_(coop) {
     reconnect_tokens_[0] = MakeToken();
     reconnect_tokens_[1] = MakeToken();
     RefreshSnapshotCacheLocked();

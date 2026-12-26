@@ -18,7 +18,7 @@ enum class PlayMode { Solo, Host, Guest };
 class KitchenScene : public cocos2d::Scene {
 public:
     static cocos2d::Scene* Create(LevelId level, bool coop, const std::string& host = "",
-                                  bool reconnect = false);
+                                  bool reconnect = false, bool anniversary = false);
     bool init() override;
     void onExit() override;
     void update(float delta_seconds) override;
@@ -54,6 +54,7 @@ private:
     std::optional<GameSnapshot> snapshot_;
     std::optional<Phase> rendered_phase_;
     std::optional<LevelId> rendered_level_;
+    std::optional<bool> rendered_anniversary_;
     uint64_t last_rendered_revision_{UINT64_MAX};
     uint64_t sequence_{1};
     int player_id_{0};
@@ -94,6 +95,7 @@ private:
     cocos2d::Label* score_label_{nullptr};
     cocos2d::Label* time_label_{nullptr};
     cocos2d::Label* role_label_{nullptr};
+    cocos2d::Label* bonus_label_{nullptr};
     cocos2d::Label* held_label_{nullptr};
     cocos2d::Label* network_label_{nullptr};
     cocos2d::Label* event_label_{nullptr};

@@ -94,6 +94,7 @@ Json ItemToJson(const Item& item) {
             {"ingredient", static_cast<int>(item.ingredient)},
             {"chopped", item.chopped},
             {"heat", static_cast<int>(item.heat)},
+            {"contributors", Json::array({item.contributors[0], item.contributors[1]})},
             {"foods", std::move(foods)}};
 }
 
@@ -117,7 +118,7 @@ Item ItemFromJson(const Json& value) {
         item = Item::Food(Ingredient::Tomato);
         const int ingredient = Checked<int>(value, "ingredient");
         if (ingredient < static_cast<int>(Ingredient::Tomato) ||
-            ingredient > static_cast<int>(Ingredient::Chicken)) {
+            ingredient > static_cast<int>(Ingredient::Sakura)) {
             throw std::invalid_argument("Invalid ingredient");
         }
         item.ingredient = static_cast<Ingredient>(ingredient);
@@ -130,6 +131,18 @@ Item ItemFromJson(const Json& value) {
         throw std::invalid_argument("Invalid heat state");
     }
     item.heat = static_cast<HeatState>(heat);
+    if (value.contains("contributors")) {
+        const Json& contributors = value.at("contributors");
+        if (!contributors.is_array() || contributors.size() > 2) {
+            throw std::invalid_argument("Invalid item contributors");
+        }
+        for (size_t i = 0; i < contributors.size(); ++i) {
+            if (!contributors[i].is_boolean()) {
+                throw std::invalid_argument("Invalid item contributors");
+            }
+            item.contributors[i] = contributors[i].get<bool>();
+        }
+    }
     if (item.kind == ItemKind::Plate &&
         std::any_of(item.foods.begin(), item.foods.end(),
                     [](const Item& food) { return food.kind != ItemKind::Food; })) {
@@ -143,7 +156,8 @@ Json SnapshotToJson(const GameSession& session, uint64_t elapsed_ticks) {
         {"revision", session.revision()}, {"level", static_cast<int>(session.level().id)},
         {"phase", static_cast<int>(session.phase())}, {"remaining", session.remaining_seconds()},
         {"score", session.score()}, {"target", session.level().target_score},
-        {"won", session.won()}, {"ticks", elapsed_ticks},
+        {"won", session.won()}, {"anniversary", session.anniversary()},
+        {"ticks", elapsed_ticks},
         {"players", Json::array()}, {"stations", Json::array()}, {"orders", Json::array()},
         {"events", session.event_log()}};
     for (const Player& player : session.players()) {
@@ -166,9 +180,11 @@ Json SnapshotToJson(const GameSession& session, uint64_t elapsed_ticks) {
         snapshot["stations"].push_back(std::move(value));
     }
     for (const Order& order : session.orders()) {
-        snapshot["orders"].push_back({{"id", order.id}, {"recipe", static_cast<int>(order.recipe)},
-                                      {"remaining", order.remaining_seconds},
-                                      {"initial", order.initial_seconds}});
+        snapshot["orders"].push_back(
+            {{"id", order.id}, {"recipe", static_cast<int>(order.recipe)},
+             {"remaining", order.remaining_seconds},
+             {"initial", order.initial_seconds},
+             {"contributors", Json::array({order.contributors[0], order.contributors[1]})}});
     }
     return snapshot;
 }
@@ -180,10 +196,17 @@ GameSnapshot SnapshotFromJson(const Json& value) {
     GameSnapshot snapshot;
     snapshot.revision = Checked<uint64_t>(value, "revision");
     const int level = Checked<int>(value, "level");
-    if (level < 1 || level > 2) {
+    if (level < static_cast<int>(LevelId::SunnyKitchen) ||
+        level > static_cast<int>(LevelId::SakuraCanteen)) {
         throw std::invalid_argument("Unknown level");
     }
     snapshot.level_id = static_cast<LevelId>(level);
+    if (value.contains("anniversary")) {
+        if (!value.at("anniversary").is_boolean()) {
+            throw std::invalid_argument("Invalid anniversary flag");
+        }
+        snapshot.anniversary = value.at("anniversary").get<bool>();
+    }
     const int phase = Checked<int>(value, "phase");
     if (phase < 0 || phase > 3) {
         throw std::invalid_argument("Unknown phase");
@@ -196,7 +219,7 @@ GameSnapshot SnapshotFromJson(const Json& value) {
         throw std::invalid_argument("Negative score");
     }
     snapshot.won = Checked<bool>(value, "won");
-    const KitchenLevel& definition = BuildLevel(snapshot.level_id);
+    const KitchenLevel definition = LevelForSession(snapshot.level_id, snapshot.anniversary);
     // The UI trusts the host snapshot for the score display and result title.
     // A target, remaining time or won flag that contradicts the level rules is
     // a corrupted/tampered payload, not a valid game state.
@@ -262,17 +285,31 @@ GameSnapshot SnapshotFromJson(const Json& value) {
         if (order_id == 0 || !seen_order_ids.insert(order_id).second) {
             throw std::invalid_argument("Invalid or duplicate order id");
         }
-        snapshot.orders.push_back(
-            {order_id, static_cast<RecipeId>(Checked<int>(entry, "recipe")),
-             FiniteFloat(entry, "remaining", 0.0F, 900.0F),
-             FiniteFloat(entry, "initial", 1.0F, 900.0F)});
-        if (snapshot.orders.back().recipe < RecipeId::TomatoSoup ||
-            snapshot.orders.back().recipe > RecipeId::GardenVegetables) {
+        Order order{order_id, static_cast<RecipeId>(Checked<int>(entry, "recipe")),
+                    FiniteFloat(entry, "remaining", 0.0F, 900.0F),
+                    FiniteFloat(entry, "initial", 1.0F, 900.0F), {{false, false}}};
+        if (entry.contains("contributors")) {
+            const Json& contributors = entry.at("contributors");
+            if (!contributors.is_array() || contributors.size() != 2) {
+                throw std::invalid_argument("Invalid order contributors");
+            }
+            for (size_t i = 0; i < contributors.size(); ++i) {
+                if (!contributors[i].is_boolean()) {
+                    throw std::invalid_argument("Invalid order contributors");
+                }
+                order.contributors[i] = contributors[i].get<bool>();
+            }
+        }
+        if (order.recipe < RecipeId::TomatoSoup || order.recipe > RecipeId::SakuraCake) {
             throw std::invalid_argument("Invalid recipe");
         }
-        if (snapshot.orders.back().remaining_seconds > snapshot.orders.back().initial_seconds) {
+        if (order.initial_seconds > definition.order_seconds + 0.01F) {
+            throw std::invalid_argument("Order initial time exceeds the level order window");
+        }
+        if (order.remaining_seconds > order.initial_seconds) {
             throw std::invalid_argument("Order remaining time exceeds its initial time");
         }
+        snapshot.orders.push_back(order);
     }
     if (!value.at("events").is_array() || value.at("events").size() > kMaxLogEntries) {
         throw std::invalid_argument("Invalid event log");

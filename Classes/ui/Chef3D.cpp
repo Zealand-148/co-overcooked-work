@@ -2,6 +2,8 @@
 
 #include <cmath>
 
+#include "ui/TongjiTheme.h"
+
 USING_NS_CC;
 
 namespace kitchen::ui {
@@ -65,7 +67,8 @@ Chef3D* Chef3D::Create(int player) {
 
 void Chef3D::Build(int player) {
     const Color3B fur(216, 89, 38), ink(53, 33, 37), cream(255, 236, 192);
-    const Color3B apron = player == 0 ? Color3B(26, 118, 201) : Color3B(239, 103, 18);
+    // Tongji theme: blue apron for seat 0, sakura-pink apron for seat 1.
+    const Color3B apron = player == 0 ? kBlue : kSakuraDeep;
     const Color3B gold(255, 188, 46);
     body_ = Node::create();
     addChild(body_);
@@ -88,6 +91,11 @@ void Chef3D::Build(int player) {
     }
     Part(body_, {0, 4, 12}, {6, 4, 3}, cream);
     Part(body_, {0, 6, 15}, {2.8F, 1.8F, 1.2F}, ink);
+    // Sakura badge on the chest and a small pink pin on the chef hat.
+    Part(body_, {4, -5, 11.4F}, {2.6F, 2.6F, 1.2F}, kSakura);
+    Part(body_, {4, -5, 12.4F}, {1.0F, 1.0F, .8F}, gold);
+    Part(body_, {-8, 25, 8}, {2.4F, 2.4F, 1.4F}, kSakura);
+    Part(body_, {-8, 25, 9.2F}, {.9F, .9F, .7F}, kGold);
     Part(body_, {0, 21, 2}, {11, 5, 10}, Color3B::WHITE);
     for (float x : {-8.F, 8.F, 0.F})
         Part(body_, {x, x == 0 ? 30.F : 27.F, 1}, {8, 7, 9}, Color3B::WHITE);
