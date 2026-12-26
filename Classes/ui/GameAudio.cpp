@@ -6,7 +6,6 @@
 
 #include "AudioEngine.h"
 #include "base/CCUserDefault.h"
-#include "platform/CCFileUtils.h"
 
 USING_NS_CC;
 
@@ -33,9 +32,8 @@ constexpr const char* kResume = "audio/resume.ogg";
 constexpr const char* kStart = "audio/start.ogg";
 constexpr const char* kFinish = "audio/finish.ogg";
 constexpr const char* kTimeout = "audio/timeout.ogg";
-constexpr const char* kBgm = "audio/bgm_canteen.ogg";
-// 可选：放入经授权的校歌录音后优先使用；未放入时回退到原创 BGM。
-constexpr const char* kTongjiBgm = "audio/bgm_tongji.ogg";
+constexpr const char* kReward = "audio/reward.ogg";
+constexpr const char* kBgm = "audio/bgm_school_of_quirks.ogg";
 
 bool initialized_ = false;
 bool audio_ok_ = false;
@@ -49,6 +47,12 @@ void PlayOneShot(const char* path, float volume) {
     AudioEngine::play2d(path, false, volume);
 }
 
+// 每个成功动作都叠一声很短的奖励提示；失败、烧焦和超时只给负向提示。
+void PlayAction(const char* path, float volume) {
+    PlayOneShot(path, volume);
+    PlayOneShot(kReward, 0.14F);
+}
+
 void StopLoop(int& id) {
     if (id != AudioEngine::INVALID_AUDIO_ID) {
         AudioEngine::stop(id);
@@ -58,8 +62,7 @@ void StopLoop(int& id) {
 
 void StartMusic() {
     if (!audio_ok_ || !music_enabled_ || bgm_ != AudioEngine::INVALID_AUDIO_ID) return;
-    const char* path = FileUtils::getInstance()->isFileExist(kTongjiBgm) ? kTongjiBgm : kBgm;
-    bgm_ = AudioEngine::play2d(path, true, 0.18F);
+    bgm_ = AudioEngine::play2d(kBgm, true, 0.20F);
 }
 
 void StopMusic() {
@@ -103,10 +106,10 @@ void GameAudio::Init() {
     if (!audio_ok_) return;
     for (const char* path : {kUiClick, kPickup, kPlace, kPlate, kChop, kChopLoop, kChopDone,
                              kSizzleStart, kSizzleLoop, kCookDone, kBurn, kServe, kMission,
-                             kTrash, kError, kPause, kResume, kStart, kFinish, kTimeout, kBgm}) {
+                             kTrash, kError, kPause, kResume, kStart, kFinish, kTimeout,
+                             kReward, kBgm}) {
         AudioEngine::preload(path);
     }
-    if (FileUtils::getInstance()->isFileExist(kTongjiBgm)) AudioEngine::preload(kTongjiBgm);
     StartMusic();
 }
 
@@ -128,25 +131,25 @@ void GameAudio::PlayError() {
 void GameAudio::PlayEvent(const std::string& event) {
     const auto has = [&event](const char* text) { return event.find(text) != std::string::npos; };
     if (has("已清空手中物品")) {
-        PlayOneShot(kTrash, 0.36F);
+        PlayAction(kTrash, 0.36F);
     } else if (has("交付订单")) {
-        PlayOneShot(kServe, 0.52F);
+        PlayAction(kServe, 0.52F);
     } else if (has("已合并食材")) {
-        PlayOneShot(kPlate, 0.40F);
+        PlayAction(kPlate, 0.40F);
     } else if (has("取走装盘台上的物品") || has("物品已放到装盘台")) {
-        PlayOneShot(kPlate, 0.34F);
+        PlayAction(kPlate, 0.34F);
     } else if (has("取出一个空餐盘")) {
-        PlayOneShot(kPlate, 0.32F);
+        PlayAction(kPlate, 0.32F);
     } else if (has("取走加工好的食材") || has("取出")) {
-        PlayOneShot(kPickup, 0.34F);
+        PlayAction(kPickup, 0.34F);
     } else if (has("开始切配")) {
-        PlayOneShot(kChop, 0.38F);
+        PlayAction(kChop, 0.38F);
     } else if (has("切配完成")) {
-        PlayOneShot(kChopDone, 0.42F);
+        PlayAction(kChopDone, 0.42F);
     } else if (has("开始加热")) {
-        PlayOneShot(kSizzleStart, 0.36F);
+        PlayAction(kSizzleStart, 0.36F);
     } else if (has("加热完成")) {
-        PlayOneShot(kCookDone, 0.42F);
+        PlayAction(kCookDone, 0.42F);
     } else if (has("食物烧焦了")) {
         PlayOneShot(kBurn, 0.42F);
     } else if (has("已超时")) {
