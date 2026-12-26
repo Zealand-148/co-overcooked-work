@@ -1,4 +1,7 @@
 #include "AppDelegate.h"
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
+#include <imm.h>
+#endif
 
 #include "ui/KitchenScene.h"
 #include "ui/MainScene.h"
@@ -9,6 +12,7 @@ AppDelegate::AppDelegate() = default;
 AppDelegate::~AppDelegate() = default;
 
 void AppDelegate::initGLContextAttrs() {
+    // 颜色各占 8 位，另设深度与模板缓冲，兼容桌面和手机的渲染上下文。
     GLContextAttrs attributes{8, 8, 8, 8, 24, 8, 0};
     GLView::setGLContextAttrs(attributes);
 }
@@ -18,21 +22,42 @@ bool AppDelegate::applicationDidFinishLaunching() {
     GLView* view = director->getOpenGLView();
     if (view == nullptr) {
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32) || (CC_TARGET_PLATFORM == CC_PLATFORM_MAC) || (CC_TARGET_PLATFORM == CC_PLATFORM_LINUX)
-        view = GLViewImpl::createWithRect("Stove Squad", Rect(0, 0, 1280, 720));
+        view = GLViewImpl::createWithRect("Stove Squad", Rect(0, 0, 1280, 720), 1.0F, true);
 #else
         view = GLViewImpl::create("Stove Squad");
 #endif
         director->setOpenGLView(view);
     }
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
+    // 仅此游戏窗口接收直接按键，中文输入法候选框不会截走 WASD / P。
+    // IP 输入框仍可接收数字和英文句点，不改变用户的系统输入法设置。
+    ImmAssociateContext(static_cast<GLViewImpl*>(view)->getWin32Window(), nullptr);
+#endif
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32) || (CC_TARGET_PLATFORM == CC_PLATFORM_MAC) || (CC_TARGET_PLATFORM == CC_PLATFORM_LINUX)
+    // 窗口可拖动放大/最大化；F11 在窗口和全屏之间切换。
+    // 设计分辨率仍由 setDesignResolutionSize 的 SHOW_ALL 负责等比留边。
+    auto* desktopView = static_cast<GLViewImpl*>(view);
+    keyboard_ = EventListenerKeyboard::create();
+    keyboard_->onKeyPressed = [desktopView](EventKeyboard::KeyCode key, Event*) {
+        if (key != EventKeyboard::KeyCode::KEY_F11) return;
+        if (desktopView->isFullscreen()) {
+            desktopView->setWindowed(1280, 720);
+        } else {
+            desktopView->setFullscreen();
+        }
+    };
+    director->getEventDispatcher()->addEventListenerWithFixedPriority(keyboard_, 1);
+#endif
     director->setDisplayStats(false);
     director->setAnimationInterval(1.0F / 60.0F);
-    // Show all gameplay on phones, tablets and cutout screens; never clip orders/buttons.
+    // 两端共用 1280 × 720 设计坐标，宽高比不同时等比留边，保证订单和摇杆可见。
     view->setDesignResolutionSize(1280, 720, ResolutionPolicy::SHOW_ALL);
     director->runWithScene(kitchen::ui::MainScene::Create());
     return true;
 }
 
 void AppDelegate::applicationDidEnterBackground() {
+    // 只有营业场景需要先停止移动。先发暂停再停引擎，避免后台返回时角色持续走动。
     if (auto* scene = dynamic_cast<kitchen::ui::KitchenScene*>(Director::getInstance()->getRunningScene())) {
         scene->PauseFromLifecycle();
     }

@@ -1,0 +1,193 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 720 720" height="720" width="720">
+<title>吃在同济 · 四平路的春天</title>
+<defs>
+<pattern id="screen" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(20)">
+  <circle cx="1" cy="1" r=".75" fill="#133958" opacity=".33"/>
+</pattern>
+<pattern id="shine" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(40)">
+  <path d="M0 0V6" stroke="#fff5ce" stroke-width="2" opacity=".53"/>
+</pattern>
+<path id="swift" d="M0 6 Q10 2 17 8 Q23 0 37 0 Q22 5 18 13 Q12 7 0 6" fill="#103451"/>
+<path id="cloud" d="M0 40H287C263 38 257 30 236 31C225 18 204 16 190 21C163-7 124-7 102 21Q76 12 58 30Q18 34 0 40Z"/>
+<path id="crown" d="M-37 5 Q-51-3-39-13 Q-45-23-33-25 Q-33-37-20-32 Q-13-48 0-39 Q15-48 18-32 Q34-36 31-24 Q46-19 38-8 Q49 12 29 10 Q23 23 8 16 Q-5 24-15 15 Q-36 23-37 5"/>
+<g id="tree">
+  <use href="#crown" xlink:href="#crown"/>
+  <path d="M-4 70L-3 33L-12 10L-31-4L-13 5L-18-15L-11 2L-3 17L2-31L3-3L16-15L4 3L3 26L19 5L28 3L16 11L4 33L6 70Z" fill="#112f43"/>
+</g>
+<g id="lamp" stroke="#112f43" stroke-width="3" fill="#fff4d0">
+  <path d="M0 0V-106M-17 -83H17M-16 -83L-17 -93M16 -83V-93"/>
+  <circle cx="0" cy="-108" r="8"/><circle cx="-16" cy="-94" r="6"/><circle cx="16" cy="-94" r="6"/>
+  <path d="M-4 0H4L1-24H-1Z" fill="#112f43"/>
+</g>
+<g id="rim" fill="none" stroke="#132e41">
+  <circle r="36" stroke-width="5"/><circle r="32" stroke="#fff4d1" stroke-width="2"/>
+  <path d="M0-32V32" stroke-width=".65" transform="rotate(0)"/><path d="M0-32V32" stroke-width=".65" transform="rotate(18)"/><path d="M0-32V32" stroke-width=".65" transform="rotate(36)"/><path d="M0-32V32" stroke-width=".65" transform="rotate(54)"/><path d="M0-32V32" stroke-width=".65" transform="rotate(72)"/><path d="M0-32V32" stroke-width=".65" transform="rotate(90)"/><path d="M0-32V32" stroke-width=".65" transform="rotate(108)"/><path d="M0-32V32" stroke-width=".65" transform="rotate(126)"/><path d="M0-32V32" stroke-width=".65" transform="rotate(144)"/><path d="M0-32V32" stroke-width=".65" transform="rotate(162)"/>
+</g>
+<g id="cycle">
+  <use xlink:href="#rim"/><use xlink:href="#rim" x="115"/>
+  <g fill="none" stroke="#123248" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-39-42H15L0 0H54L27-71M0 0L33-57M54 0L100-52L31-56M115 0L96-78L110-83H121" stroke-width="5"/>
+    <path d="M54 0L100-44M22-71H45" stroke-width="7"/>
+    <path d="M106-50H132L137-68H101ZM111-50V-68M121-50V-68M131-50V-68M105-60H134" stroke-width="2.5"/>
+    <circle cx="54" r="11" stroke-width="4" fill="#f8eacc"/><path d="M54 0L64 11H73M52-2L43-12H37" stroke-width="3"/>
+  </g>
+</g>
+</defs>
+<rect width="720" height="720" fill="#3b96ad"/>
+<path fill="#67b7bb" d="M0 249H184L410 202L720 182V600H0Z"/>
+<path fill="url(#screen)" d="M0 0H720V182L410 202L184 249H0Z"/>
+<circle cx="521" cy="247" r="91" fill="#ffdc8a"/>
+<path d="M0 324H720V600H0Z" fill="#98d4c4"/>
+<g fill="#ffedc1">
+<use xlink:href="#cloud" transform="translate(-89 242) scale(1.4 .85)"/>
+<use xlink:href="#cloud" transform="translate(536 212) scale(1.05 .88)"/>
+<use xlink:href="#cloud" transform="translate(242 292) scale(.9 .52)"/>
+<path d="M428 273H720V282H536Z M135 308H408L210 313H135Z M0 218H235L40 228H0Z"/>
+</g>
+<use xlink:href="#swift" transform="translate(253 209) rotate(-10)"/>
+<use xlink:href="#swift" transform="translate(305 176) rotate(15) scale(.83)"/>
+<use xlink:href="#swift" transform="translate(357 196) rotate(8) scale(.65)"/>
+<!-- 教学楼的窗格和侧墙 -->
+<g transform="translate(298 229)" fill="#305b68">
+ <path d="M0 12L104 0L140 13V170H0Z"/>
+ <path d="M0 15L104 4V184H0Z" fill="#fae7b6"/>
+ <path d="M107 6L137 15V150H107Z" fill="#7f9f92"/>
+ <path d="M4 21L100 11v8L4 29ZM111 14l22 6v6l-22-6Z"/>
+<path d="M4 33L100 23v8L4 41ZM111 26l22 6v6l-22-6Z"/>
+<path d="M4 45L100 35v8L4 53ZM111 38l22 6v6l-22-6Z"/>
+<path d="M4 57L100 47v8L4 65ZM111 50l22 6v6l-22-6Z"/>
+<path d="M4 69L100 59v8L4 77ZM111 62l22 6v6l-22-6Z"/>
+<path d="M4 81L100 71v8L4 89ZM111 74l22 6v6l-22-6Z"/>
+<path d="M4 93L100 83v8L4 101ZM111 86l22 6v6l-22-6Z"/>
+<path d="M4 105L100 95v8L4 113ZM111 98l22 6v6l-22-6Z"/>
+<path d="M4 117L100 107v8L4 125ZM111 110l22 6v6l-22-6Z"/>
+ <path stroke="#f5e8bd" stroke-width="3" d="M9 18v110"/>
+<path stroke="#f5e8bd" stroke-width="3" d="M20 17v110"/>
+<path stroke="#f5e8bd" stroke-width="3" d="M31 16v110"/>
+<path stroke="#f5e8bd" stroke-width="3" d="M42 15v110"/>
+<path stroke="#f5e8bd" stroke-width="3" d="M53 14v110"/>
+<path stroke="#f5e8bd" stroke-width="3" d="M64 13v110"/>
+<path stroke="#f5e8bd" stroke-width="3" d="M75 12v110"/>
+<path stroke="#f5e8bd" stroke-width="3" d="M86 11v110"/>
+<path stroke="#f5e8bd" stroke-width="3" d="M97 10v110"/>
+</g>
+<path fill="#f9dc9c" d="M0 467H720V666H0Z"/>
+<path fill="url(#shine)" d="M0 555H720V666H0Z"/>
+<path fill="#d58b57" d="M0 549H430L355 564L420 567L287 592H0ZM520 551H720V599L640 593L562 588L688 580L561 574Z M318 600L501 590L378 601L447 608L371 614L498 620L302 625Z"/>
+<!-- 樱花树冠从两侧伸入，留出门楣文字。 -->
+<use xlink:href="#tree" transform="translate(10 334) scale(2.6)" fill="#13565a"/>
+<use xlink:href="#tree" transform="translate(279 317) scale(1.2)" fill="#326d65"/>
+<use xlink:href="#tree" transform="translate(594 337) scale(1.4)" fill="#1b6564"/>
+<use xlink:href="#tree" transform="translate(707 334) scale(2.3)" fill="#154955"/>
+<use xlink:href="#tree" transform="translate(19 293) scale(2.3)" fill="#e78a76"/>
+<use xlink:href="#tree" transform="translate(261 293) scale(0.85)" fill="#ee8b7c"/>
+<use xlink:href="#tree" transform="translate(655 307) scale(1.18)" fill="#e49071"/>
+<use xlink:href="#tree" transform="translate(728 252) scale(1.7)" fill="#ec8c76"/>
+<use xlink:href="#tree" transform="translate(8 278) scale(2.1)" fill="#ffc3a0"/>
+<use xlink:href="#tree" transform="translate(699 236) scale(1.3)" fill="#ffc9a9"/>
+<use xlink:href="#tree" transform="translate(266 280) scale(0.66)" fill="#ffc6aa"/>
+<path d="M0 421L25 377L5 321L33 362L58 266L42 366L73 340L95 281L82 346L33 397L0 479Z M720 352L677 304L665 266L690 307L720 331Z" fill="#122f43"/>
+<!-- 四平路正门的水平门楣与深进门洞，街道透视向校园内收。 -->
+<g>
+<path d="M239 418H675V579H239Z" fill="#568575"/>
+<path d="M460 443L580 460L671 567H312Z" fill="#8caf8f"/>
+<path d="M462 487H493L596 570H334Z" fill="#ffefd0"/>
+<path d="M480 501L596 569H530L493 530L439 538L478 523L433 519Z" fill="#d69f72"/>
+<use xlink:href="#tree" transform="translate(448 474) scale(0.28)" fill="#629881"/><use xlink:href="#tree" transform="translate(503 475) scale(0.27)" fill="#43796a"/>
+<use xlink:href="#tree" transform="translate(426 466) scale(0.41000000000000003)" fill="#317968"/><use xlink:href="#tree" transform="translate(525 467) scale(0.4)" fill="#25655d"/>
+<use xlink:href="#tree" transform="translate(404 458) scale(0.54)" fill="#165666"/><use xlink:href="#tree" transform="translate(547 459) scale(0.53)" fill="#113f48"/>
+<use xlink:href="#tree" transform="translate(382 450) scale(0.67)" fill="#629881"/><use xlink:href="#tree" transform="translate(569 451) scale(0.66)" fill="#43796a"/>
+<use xlink:href="#tree" transform="translate(360 442) scale(0.8)" fill="#317968"/><use xlink:href="#tree" transform="translate(591 443) scale(0.79)" fill="#25655d"/>
+<use xlink:href="#tree" transform="translate(338 434) scale(0.93)" fill="#165666"/><use xlink:href="#tree" transform="translate(613 435) scale(0.92)" fill="#113f48"/>
+<use xlink:href="#lamp" transform="translate(401 540) scale(.68)"/><use xlink:href="#lamp" transform="translate(551 540) scale(.68)"/>
+<g stroke="#173545" stroke-width="2" stroke-linejoin="round">
+<path d="M233 355H671V565H589V438H344V565H247Z" fill="#365462"/>
+<path d="M273 411H621L589 445H344Z" fill="#112e40"/>
+<path d="M237 351H309V569H237Z" fill="#efce99"/>
+<path d="M309 418L344 444V546L309 569Z" fill="#82a09b"/>
+<path d="M617 362H676V570H617Z" fill="#ffefcb"/>
+<path d="M676 362L710 346V549L676 570Z" fill="#56797c"/>
+<path d="M215 345H676L708 330H246Z" fill="#fff5d0"/>
+<path d="M676 345L708 330V399L676 420Z" fill="#5a8081"/>
+<path d="M215 345H676V420H215Z" fill="#fff1cc"/>
+<path d="M216 353H674V413H216Z" fill="#f1dfb9" stroke-width="1" stroke="#b09879"/>
+<path d="M216 420H309V428H216ZM617 420H676V428H617Z" fill="#a99d85" stroke="none"/>
+<path d="M635 431V556M660 431V556M620 481H674M620 522H674M273 434V555M241 491H305" fill="none" stroke="#a99d85" stroke-width="1"/>
+<path d="M215 415H673V420H215ZM617 526H676V569H617Z" fill="url(#screen)" stroke="none"/>
+<path d="M632 436H660V493H632Z" fill="#184674" stroke="#fff0cc"/>
+</g>
+<text x="465" y="402" font-family="STXingkai" font-size="59" text-anchor="middle" letter-spacing="18" stroke="#153746" stroke-width="1" fill="#153746">同济大学</text>
+<text x="646" y="450" fill="#ffefc2" font-size="9" font-family="SimHei" text-anchor="middle">四平路</text>
+<text x="646" y="473" fill="#ffefc2" font-size="11" font-family="Arial" font-weight="bold" text-anchor="middle">1239</text>
+</g>
+<path fill="#236055" d="M0 431Q39 402 112 471L194 501Q218 477 263 500Q285 478 301 502Q333 509 316 524L307 549H0Z"/>
+<path d="M0 478L78 512L273 532L337 532L348 550H304L305 570H0Z" fill="#123647"/>
+<path fill="#164f52" d="M720 444Q705 437 697 460L673 509L695 499L670 540L682 528L690 565H720Z"/>
+<g transform="translate(0 42.25) scale(1 .935)"><!-- 四平路国立柱。台基收分、石柱阴面、柱顶与竖排题刻分层。 -->
+<g stroke="#152f43" stroke-width="2.6" stroke-linejoin="round">
+ <path fill="#d1c5a4" d="M-15 635L17 601H316L373 631V652H-15Z"/>
+ <path fill="#ffedc8" d="M7 609L53 579H288L337 609V627H7Z"/>
+ <path fill="#56777a" d="M35 610H333V626H35Z"/>
+ <path fill="#fae9bf" d="M43 590L76 571H259L303 590V608H43Z"/>
+ <path fill="#587576" d="M206 609V589L267 574L303 590V608Z"/>
+ <path fill="#ddceaa" d="M63 551H265V584L207 598H63Z"/>
+ <path fill="#8a9b8b" d="M205 546L265 544V584L205 598Z"/>
+ <path fill="#fff1cd" d="M83 476H204V571H83Z"/>
+ <path fill="#5c777c" d="M204 476L246 470V562L204 571Z"/>
+ <path fill="#a59877" d="M92 501H194V551H92Z"/>
+ <path fill="#fff1cd" d="M99 505H190V551H99Z"/>
+ <path fill="#ebd7b0" d="M67 474L209 474L257 468L262 487L210 496H67Z"/>
+ <path fill="#627b79" d="M209 474L257 468L262 487L210 496Z"/>
+ <path fill="#fff4d2" d="M85 464H201L214 478H71Z"/>
+ <path fill="#577478" d="M201 464L242 461L255 470L214 478Z"/>
+ <path fill="#fae8bd" d="M102 240L184 245L195 466H91Z"/>
+ <path fill="#6c8988" d="M184 245L222 233L234 462L195 466Z"/>
+ <path fill="url(#screen)" stroke="none" d="M184 245L222 233L234 462L195 466Z"/>
+ <path fill="#cfb78e" stroke="none" d="M101 244L220 237L180 264L101 268Z"/>
+ <path fill="none" stroke="#9c916e" stroke-width="1.5" d="M103 278L99 456H187L180 274ZM101 323L187 323M99 407H190"/>
+ <path fill="#fff1c8" d="M92 224L189 227V252H92Z"/>
+ <path fill="#708c87" d="M189 227L227 219V242L189 252Z"/>
+ <path fill="#f8e5b5" d="M79 214L200 215L238 208V225L200 233L79 231Z"/>
+ <path fill="#435f63" d="M200 215L238 208V225L200 233Z"/>
+ <path fill="#fff5ce" d="M78 214L104 204L127 189H184L237 208L200 216Z"/>
+ <path fill="#315761" d="M120 199L124 180L139 179L141 144L155 128L162 151L174 156L175 181L190 188L190 202Z"/>
+ <path fill="#81aaa0" stroke="none" d="M146 182L152 141L155 158L167 162L168 182Z"/>
+ <path fill="url(#screen)" stroke="none" d="M67 478H213V495H67ZM79 216H200V231H79ZM83 553H207V572H83Z"/>
+</g>
+<g fill="#143b49" font-size="32" font-family="KaiTi" stroke="#143b49" stroke-width=".7" text-anchor="middle">
+ <text x="144" y="293">國</text>
+ <text x="144" y="324">立</text>
+ <text x="144" y="355">同</text>
+ <text x="144" y="386">濟</text>
+ <text x="144" y="417">大</text>
+ <text x="144" y="448">學</text>
+</g>
+<g fill="#64543f" font-family="KaiTi" text-anchor="middle"><text x="145" y="538" font-size="20">同舟共济</text></g></g>
+<ellipse fill="#ac7553" cx="554" cy="635" rx="132" ry="5"/>
+<use xlink:href="#cycle" transform="translate(493 593) scale(1.1)"/>
+<path d="M0 0q6-10 13-4Q9 6 0 0" fill="#ffb09b" transform="translate(248 574) rotate(0)"/>
+<path d="M0 0q6-10 13-4Q9 6 0 0" fill="#ffb09b" transform="translate(351 605) rotate(23)"/>
+<path d="M0 0q6-10 13-4Q9 6 0 0" fill="#ffb09b" transform="translate(454 636) rotate(46)"/>
+<path d="M0 0q6-10 13-4Q9 6 0 0" fill="#ffb09b" transform="translate(557 594) rotate(69)"/>
+<path d="M0 0q6-10 13-4Q9 6 0 0" fill="#ffb09b" transform="translate(660 625) rotate(92)"/>
+<path d="M0 0q6-10 13-4Q9 6 0 0" fill="#ffb09b" transform="translate(45 583) rotate(115)"/>
+<path d="M0 0q6-10 13-4Q9 6 0 0" fill="#ffb09b" transform="translate(148 614) rotate(138)"/>
+<path d="M0 0q6-10 13-4Q9 6 0 0" fill="#ffb09b" transform="translate(251 645) rotate(161)"/>
+<path d="M0 0q6-10 13-4Q9 6 0 0" fill="#ffb09b" transform="translate(663 494) rotate(253)"/>
+<path d="M0 0q6-10 13-4Q9 6 0 0" fill="#ffb09b" transform="translate(48 298) rotate(276)"/>
+<!-- 题字和小方印共用一套版式。字形在输出 PNG 时栅格化。 -->
+<g font-family="STXingkai" font-size="130" transform="translate(49 132) skewX(-6) rotate(-2)" stroke-width="2">
+<text x="4" y="6" fill="#112e48" stroke="#112e48">吃在同济</text>
+<text fill="#fff4d0" stroke="#fff4d0">吃在同济</text>
+</g>
+<g transform="translate(588 36) rotate(4)" fill="#fcf3d7">
+ <rect x="-3" y="-3" width="86" height="86" rx="6" fill="#c63e2b" stroke="#fff2c0" stroke-width="2"/>
+ <g font-family="KaiTi" font-size="36" text-anchor="middle" stroke="#fff2c0"><text x="40" y="33">同舟</text><text x="40" y="71">共济</text></g>
+</g>
+<path fill="#11374c" d="M0 650H720V720H0Z"/>
+<path fill="#ffe8aa" d="M0 650H720V655H0Z"/>
+<g fill="#ffeec3">
+ <text x="32" y="694" font-family="STZhongsong" font-size="25" letter-spacing="2">四平路 1239 号</text>
+ <text x="689" y="693" font-family="Arial" font-weight="bold" font-size="16" letter-spacing="3" text-anchor="end">SIPING CAMPUS   /   01</text>
+</g>
+</svg>

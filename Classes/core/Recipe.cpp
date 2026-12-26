@@ -1,14 +1,15 @@
 #include "Recipe.h"
 
 #include <map>
-#include "KitchenMap.h"
+#include <stdexcept>
 
-#include <sstream>
+#include "KitchenMap.h"
 
 namespace kitchen {
 
 namespace {
 
+// 用完成态食材描述要求。订单校验只需比较数据，无需为每一道菜另写一段流程。
 Item Prepared(Ingredient ingredient) {
     Item food = Item::Food(ingredient);
     food.chopped = true;
@@ -18,28 +19,29 @@ Item Prepared(Ingredient ingredient) {
 
 }  // namespace
 
-const Recipe& RecipeBook::Get(RecipeId id) {
-    static const Recipe tomato_soup{
-        RecipeId::TomatoSoup, "暖心番茄汤", {Prepared(Ingredient::Tomato)}, 100,
-        "番茄：切配 → 加热；放入餐盘交付", "番茄 · 切配 + 加热"};
-    static const Recipe fried_chicken{
-        RecipeId::FriedChicken, "香煎鸡排", {Prepared(Ingredient::Chicken)}, 140,
-        "鸡肉：切配 → 加热；放入餐盘交付", "鸡肉 · 切配 + 加热"};
-    static const Recipe vegetables{
-        RecipeId::GardenVegetables, "田园双蔬",
-        {Prepared(Ingredient::Tomato), Prepared(Ingredient::Onion)}, 200,
-        "番茄 + 洋葱：分别切配、加热；在同一餐盘合并", "番茄 + 洋葱 · 各切配 + 加热"};
-    switch (id) {
-        case RecipeId::TomatoSoup: return tomato_soup;
-        case RecipeId::FriedChicken: return fried_chicken;
-        case RecipeId::GardenVegetables: return vegetables;
-    }
-    return tomato_soup;
+const std::vector<Recipe>& RecipeBook::All() {
+    // 局部静态对象只初始化一次。刷新手持物时无需重复复制字符串和食材列表。
+    static const std::vector<Recipe> recipes{
+        {RecipeId::BraisedChop, "红烧大排", {Prepared(Ingredient::PorkChop)}, 100,
+         "大排切配后加热，装盘交付", "大排 · 切配再加热"},
+        {RecipeId::OilNoodles, "油泼面", {Prepared(Ingredient::Dough)}, 140,
+         "面坯切成面条后加热，装盘交付", "面坯 · 切面再加热"},
+        {RecipeId::AlumniCombo, "校友套餐",
+         {Prepared(Ingredient::PorkChop), Prepared(Ingredient::Greens)}, 200,
+         "大排和青菜分别切配、加热，合进同一餐盘", "大排 + 青菜 · 各切配加热"},
+        {RecipeId::NanchangNoodles, "南昌炒面",
+         {Prepared(Ingredient::Dough), Prepared(Ingredient::Greens)}, 180,
+         "面坯切面、青菜切配，分别加热后合进同一餐盘", "面坯 + 青菜 · 各切配加热"},
+    };
+    return recipes;
 }
 
-std::vector<Recipe> RecipeBook::All() {
-    return {Get(RecipeId::TomatoSoup), Get(RecipeId::FriedChicken),
-            Get(RecipeId::GardenVegetables)};
+const Recipe& RecipeBook::Get(RecipeId id) {
+    for (const Recipe& recipe : All()) {
+        if (recipe.id == id) return recipe;
+    }
+    // 错误的菜谱编号意味着配置或调用有误，不能把它当成第一道菜进行计分。
+    throw std::invalid_argument("Unknown recipe");
 }
 
 bool RecipeBook::Matches(const Item& plate, RecipeId id) {
@@ -50,6 +52,7 @@ bool RecipeBook::Matches(const Item& plate, RecipeId id) {
     if (plate.foods.size() != recipe.required_foods.size()) {
         return false;
     }
+    // 先比较总量，再一一配对。used 将顺序无关的匹配限制为“一份实物只能用一次”。
     std::vector<bool> used(plate.foods.size(), false);
     for (const Item& expected : recipe.required_foods) {
         bool found = false;
@@ -77,12 +80,12 @@ std::string RecipeBook::PlateDescription(const Item& plate) {
     if (plate.foods.empty()) {
         return "空餐盘";
     }
-    std::vector<std::string> parts;
     for (const Recipe& recipe : All()) {
         if (Matches(plate, recipe.id)) {
             return recipe.name;
         }
     }
+    // 尚未命中配方时按食材汇总，map 的有序遍历让装盘先后不影响提示顺序。
     std::map<Ingredient, int> counts;
     for (const Item& food : plate.foods) {
         ++counts[food.ingredient];

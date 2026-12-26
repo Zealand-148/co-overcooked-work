@@ -5,7 +5,7 @@
 #include <cstring>
 #include <deque>
 #include <map>
-#include <sstream>
+#include <stdexcept>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -35,6 +35,11 @@ namespace {
 
 constexpr size_t kMaxOutboundBytes = 4 * kMaxPacketBytes;
 
+// Wi-Fi 失去信号时 TCP 可能很久都收不到关闭事件。连续多个心跳周期没有任何消息才断线。
+using Clock = std::chrono::steady_clock;
+constexpr auto kPingInterval = std::chrono::seconds(3);
+constexpr auto kIdleTimeout = kPingInterval * 4;
+
 void CloseSocket(SocketHandle socket) {
     if (socket == kInvalidSocket) {
         return;
@@ -46,6 +51,7 @@ void CloseSocket(SocketHandle socket) {
 #endif
 }
 
+// 非阻塞套接字暂时没有数据或写不下，保留缓冲区到下一轮继续处理。
 bool WouldBlock() {
 #ifdef _WIN32
     return WSAGetLastError() == WSAEWOULDBLOCK;
@@ -64,20 +70,30 @@ bool SetNonBlocking(SocketHandle socket) {
 #endif
 }
 
-bool WaitWritable(SocketHandle socket, int timeout_ms) {
-    fd_set write_set;
-    FD_ZERO(&write_set);
-    FD_SET(socket, &write_set);
-    timeval timeout{timeout_ms / 1000, (timeout_ms % 1000) * 1000};
+// 把连接超时拆成短等待。玩家在连接期间返回菜单，Stop 不必等到整个超时结束。
+bool WaitWritable(SocketHandle socket, int timeout_ms, const std::atomic<bool>& running) {
+    while (running && timeout_ms > 0) {
+        fd_set write_set;
+        fd_set error_set;
+        FD_ZERO(&write_set);
+        FD_ZERO(&error_set);
+        FD_SET(socket, &write_set);
+        FD_SET(socket, &error_set);
+        const int slice = std::min(timeout_ms, 50);
+        timeval timeout{0, slice * 1000};
 #ifdef _WIN32
-    return select(0, nullptr, &write_set, nullptr, &timeout) == 1;
+        const int ready = select(0, nullptr, &write_set, &error_set, &timeout);
 #else
-    return select(socket + 1, nullptr, &write_set, nullptr, &timeout) == 1;
+        const int ready = select(socket + 1, nullptr, &write_set, &error_set, &timeout);
 #endif
+        if (ready != 0) return ready > 0 && !FD_ISSET(socket, &error_set);
+        timeout_ms -= slice;
+    }
+    return false;
 }
 
 bool ConnectWithTimeout(SocketHandle socket, const sockaddr_storage& address, socklen_t length,
-                        int timeout_ms) {
+                        int timeout_ms, const std::atomic<bool>& running) {
     if (!SetNonBlocking(socket)) {
         return false;
     }
@@ -89,15 +105,17 @@ bool ConnectWithTimeout(SocketHandle socket, const sockaddr_storage& address, so
         if (errno != EINPROGRESS) return false;
 #endif
     }
-    if (result != 0 && !WaitWritable(socket, timeout_ms)) {
+    if (result != 0 && !WaitWritable(socket, timeout_ms, running)) {
         return false;
     }
+    // 可写仅表示连接尝试结束，SO_ERROR 才能确定是否成功。
     int error = 0;
     socklen_t error_size = static_cast<socklen_t>(sizeof(error));
     return getsockopt(socket, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&error), &error_size) == 0 &&
            error == 0;
 }
 
+// TCP 是字节流。发送时在每段 UTF-8 正文前写入四字节网络序长度，接收时按同一约定拆帧。
 void AppendPayload(const std::string& payload, std::string* output) {
     const uint32_t length = htonl(static_cast<uint32_t>(payload.size()));
     const size_t old_size = output->size();
@@ -110,10 +128,12 @@ void AppendFrame(const Json& value, std::string* output) {
     AppendPayload(EncodeMessage(value), output);
 }
 
+// 每条连接独占一个缓冲区。一次 recv 可能只拿到半个包，也可能一次拿到多个完整包。
 class PacketBuffer {
 public:
     std::deque<Json> Take(const char* bytes, size_t size) {
-        if (buffer_.size() + size > kMaxPacketBytes + 4) {
+        // 本次读取可能跨过最大帧的末尾。分帧后按各自长度检查，不合并计算两帧的上限。
+        if (size > kMaxPacketBytes) {
             throw std::invalid_argument("Input frame exceeds memory limit");
         }
         buffer_.append(bytes, size);
@@ -138,6 +158,7 @@ private:
     std::string buffer_;
 };
 
+// joined 区分已连接和已入房。goodbye 表示拒绝入房，发完原因再关闭该连接。
 struct Peer {
     SocketHandle socket{kInvalidSocket};
     int player_id{1};
@@ -146,8 +167,10 @@ struct Peer {
     std::string outbound;
     PacketBuffer inbound;
     std::array<char, 4096> receive_bytes{};
+    Clock::time_point last_received{Clock::now()};
 };
 
+// RAII 封装 Windows 网络库的成对初始化与清理，其他平台直接使用系统套接字。
 struct SocketEnvironment {
     SocketEnvironment() {
 #ifdef _WIN32
@@ -169,6 +192,7 @@ struct SocketEnvironment {
 
 }  // namespace
 
+// 网络线程负责收发和连接管理。running 仅用于通知退出，不能替代容器所需的互斥锁。
 struct LanTransport::Impl {
     std::atomic<bool> running{false};
     std::thread worker;
@@ -177,6 +201,7 @@ struct LanTransport::Impl {
     uint16_t bound_port{0};
     std::map<SocketHandle, Peer> peers;
     std::deque<Command> pending_commands;
+    // 房主模式保护 peers 和各自的待发内容，伙伴模式保护主线程写入的 pending_commands。
     std::mutex command_mutex;
     JoinHandler on_join;
     CommandHandler on_command;
@@ -189,6 +214,7 @@ struct LanTransport::Impl {
         if (on_error) on_error(message);
     }
 
+    // send 可能只发送一部分，必须保留未发送的后缀，否则下一帧的长度头会错位。
     void Flush(Peer* peer) {
         std::array<char, 4096> scratch{};
         while (!peer->outbound.empty()) {
@@ -211,6 +237,7 @@ struct LanTransport::Impl {
     }
 
     void ProcessClientPacket(const Json& message, Peer* peer) {
+        // 首包必须是 join，房间同意后将连接绑定到玩家编号，后续操作复用这个编号。
         if (!peer->joined) {
             if (message.at("type") != "join") {
                 throw std::invalid_argument("Join must be the first message");
@@ -237,8 +264,9 @@ struct LanTransport::Impl {
             return;
         }
         if (message.at("type") == "ping") {
+            // 原样回传伙伴的 64 位毫秒时间戳，防止设备运行较久后缩窄成 int 导致延迟失真。
             AppendFrame({{"protocol", kProtocolVersion}, {"type", "pong"},
-                         {"time", message.value("time", 0)}}, &peer->outbound);
+                         {"time", message.value("time", int64_t{0})}}, &peer->outbound);
             return;
         }
         const Command command = CommandFromJson(message);
@@ -258,8 +286,10 @@ struct LanTransport::Impl {
                     CloseSocket(child);
                     continue;
                 }
+                // 广播也会遍历 peers，插入新连接时必须使用与广播相同的锁。
+                std::lock_guard<std::mutex> lock(command_mutex);
                 if (peers.size() >= 4) {
-                    CloseSocket(child);  // Includes unauthenticated sockets; prevents resource exhaustion.
+                    CloseSocket(child);  // 连接数上限包括尚未完成入房握手的套接字。
                     continue;
                 }
 #ifdef _WIN32
@@ -274,10 +304,10 @@ struct LanTransport::Impl {
             }
             for (auto iterator = peers.begin(); iterator != peers.end();) {
                 Peer& peer = iterator->second;
-                bool connected = true;
                 std::lock_guard<std::mutex> peer_lock(command_mutex);
+                bool connected = Clock::now() - peer.last_received < kIdleTimeout;
                 try {
-                    while (true) {
+                    while (running && connected && !peer.goodbye && peer.outbound.size() < kMaxOutboundBytes) {
 #ifdef _WIN32
                         const int received = recv(peer.socket, peer.receive_bytes.data(),
                                                   static_cast<int>(peer.receive_bytes.size()), 0);
@@ -294,15 +324,18 @@ struct LanTransport::Impl {
                             connected = false;
                             break;
                         }
+                        peer.last_received = Clock::now();
                         auto messages = peer.inbound.Take(peer.receive_bytes.data(),
                                                           static_cast<size_t>(received));
                         for (const Json& message : messages) {
                             ProcessClientPacket(message, &peer);
+                            if (peer.goodbye) break;
                         }
                     }
-                    Flush(&peer);
+                    if (connected) Flush(&peer);
                     if (peer.goodbye && peer.outbound.empty()) connected = false;
                 } catch (const std::exception&) {
+                    // 单个连接的数据或收发失败只影响该连接，主机可继续等待重连。
                     connected = false;
                 }
                 if (!connected) {
@@ -341,14 +374,15 @@ struct LanTransport::Impl {
             if (client_socket == kInvalidSocket) continue;
             sockaddr_storage address{};
             std::memcpy(&address, current->ai_addr, std::min(static_cast<size_t>(current->ai_addrlen), sizeof(address)));
-            connected = ConnectWithTimeout(client_socket, address, static_cast<socklen_t>(current->ai_addrlen), 5000);
+            connected = ConnectWithTimeout(client_socket, address,
+                                           static_cast<socklen_t>(current->ai_addrlen), 5000, running);
             if (connected) break;
             CloseSocket(client_socket);
             client_socket = kInvalidSocket;
         }
         freeaddrinfo(addresses);
         if (!connected) {
-            NotifyError("连接超时：请确认同一 Wi-Fi、IP 地址、端口和房主界面");
+            if (running) NotifyError("无法连接，请检查 Wi-Fi、IP 地址和房主是否已建房");
             return;
         }
         std::string outbound;
@@ -356,8 +390,10 @@ struct LanTransport::Impl {
                      {"name", name.substr(0, 24)}}, &outbound);
         PacketBuffer incoming;
         std::array<char, 4096> bytes{};
-        auto last_ping = std::chrono::steady_clock::now();
-        while (running && connected) {
+        auto last_ping = Clock::now();
+        auto last_received = last_ping;
+        bool join_rejected = false;
+        while (running && connected && Clock::now() - last_received < kIdleTimeout) {
             FlushRaw(&outbound);
             if (!outbound.empty()) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(5));
@@ -371,15 +407,22 @@ struct LanTransport::Impl {
             }
             try {
                 if (received > 0) {
+                    last_received = Clock::now();
                     auto messages = incoming.Take(bytes.data(), static_cast<size_t>(received));
                     for (const Json& message : messages) {
                         if (on_message) on_message(message);
+                        if (message.at("type") == "join_error") {
+                            // UI 已收到房主给出的具体原因，避免随后用笼统的断线提示覆盖它。
+                            join_rejected = true;
+                            break;
+                        }
                     }
                 }
             } catch (const std::exception&) {
                 connected = false;
                 break;
             }
+            if (join_rejected) break;
             {
                 std::lock_guard<std::mutex> lock(command_mutex);
                 while (!pending_commands.empty() && outbound.size() < kMaxOutboundBytes) {
@@ -387,8 +430,8 @@ struct LanTransport::Impl {
                     pending_commands.pop_front();
                 }
             }
-            const auto now = std::chrono::steady_clock::now();
-            if (now - last_ping >= std::chrono::seconds(3)) {
+            const auto now = Clock::now();
+            if (now - last_ping >= kPingInterval) {
                 const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
                     now.time_since_epoch()).count();
                 AppendFrame({{"protocol", kProtocolVersion}, {"type", "ping"}, {"time", milliseconds}},
@@ -399,7 +442,7 @@ struct LanTransport::Impl {
         }
         CloseSocket(client_socket);
         client_socket = kInvalidSocket;
-        if (running) NotifyError("网络已断开，点击“重连”保留当前席位");
+        if (running && !join_rejected) NotifyError("连接已断开，请检查网络后重试");
     }
 
     void FlushRaw(std::string* outbound) {
@@ -474,6 +517,7 @@ void LanTransport::StartClient(const std::string& host, uint16_t port, const std
     impl_->on_message = std::move(on_message);
     impl_->on_error = std::move(on_error);
     impl_->running = true;
+    // 捕获地址和凭据的副本。启动函数返回后，调用者传入的字符串可能已经销毁。
     impl_->worker = std::thread([this, host, port, token, name] {
         try {
             impl_->ClientLoop(host, port, token, name);
@@ -482,6 +526,7 @@ void LanTransport::StartClient(const std::string& host, uint16_t port, const std
         }
         CloseSocket(impl_->client_socket);
         impl_->client_socket = kInvalidSocket;
+        impl_->running = false;
     });
 }
 
@@ -494,8 +539,8 @@ void LanTransport::SendCommand(const Command& command) {
 void LanTransport::BroadcastSnapshots() {
     if (!impl_->running || !impl_->snapshot_provider) return;
     const Json snapshot = impl_->snapshot_provider();
-    // Encode once outside the lock instead of serializing per peer while the
-    // network thread may be waiting for the same mutex.
+    // 调用房间快照提供者并序列化后再加传输锁，避免主线程同时持有房间锁和传输锁。
+    // 同一帧的 JSON 只编码一次，所有已入房的连接都能复用。
     const std::string payload = EncodeMessage(snapshot);
     std::lock_guard<std::mutex> lock(impl_->command_mutex);
     for (auto& [socket, peer] : impl_->peers) {
@@ -506,21 +551,15 @@ void LanTransport::BroadcastSnapshots() {
 }
 
 void LanTransport::Stop() {
+    // 套接字均为非阻塞。先通知退出，再等待工作线程释放连接，最后清理句柄和回调。
+    // 不在 join 前关闭线程正在使用的句柄，也不能持有它退出时需要的 command_mutex。
     impl_->running = false;
-#ifdef _WIN32
-    if (impl_->listen_socket != kInvalidSocket) shutdown(impl_->listen_socket, SD_BOTH);
-    if (impl_->client_socket != kInvalidSocket) shutdown(impl_->client_socket, SD_BOTH);
-#else
-    if (impl_->listen_socket >= 0) shutdown(impl_->listen_socket, SHUT_RDWR);
-    if (impl_->client_socket >= 0) shutdown(impl_->client_socket, SHUT_RDWR);
-#endif
+    if (impl_->worker.joinable()) impl_->worker.join();
     CloseSocket(impl_->listen_socket);
     CloseSocket(impl_->client_socket);
     impl_->listen_socket = kInvalidSocket;
     impl_->client_socket = kInvalidSocket;
     impl_->bound_port = 0;
-    if (impl_->worker.joinable()) impl_->worker.join();
-    // HostLoop has now released all peer sockets and the peer map.
     std::lock_guard<std::mutex> lock(impl_->command_mutex);
     impl_->pending_commands.clear();
     impl_->on_message = nullptr;

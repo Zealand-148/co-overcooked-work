@@ -1,0 +1,338 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>同济校园食堂 · 灶台小队</title>
+  <desc>四色套印风格的餐饮、工位和校园图案。每个图案独立分组，按行优先排列，左上角为坐标原点，每格 256 像素。</desc>
+  <!-- 全图使用同一个深蓝墨版。各组使用格内坐标，可独立修改轮廓或套色。 -->
+  <defs>
+    <style>
+      .paper {fill:#FDF2D6}
+      .milk {fill:#FFFCED}
+      .ice {fill:#ACD8D6}
+      .blue {fill:#045897}
+      .ink {fill:#123754}
+      .red {fill:#CF4B2C}
+      .gold {fill:#F4B143}
+      .jade {fill:#30796C}
+      .lime {fill:#9BC853}
+      .light {fill:none;stroke:#FFFCED;stroke-width:8}
+      .detail {fill:none;stroke-width:7}
+      .fine {fill:none;stroke-width:6}
+      .flat {stroke:none}
+    </style>
+
+    <!-- 瓷盘的内、外两圈青花留白让空盘与盛菜的盘子读起来不同。 -->
+    <g id="plate">
+      <path class="ice" d="M20 124 Q21 172 79 188 Q89 202 127 202 Q168 201 179 188 Q235 172 236 124Z"/>
+      <path d="M55 166 C87 190 181 192 208 162" fill="none" stroke="#045897" stroke-width="9"/>
+      <ellipse class="milk" cx="128" cy="121" rx="108" ry="54"/>
+      <ellipse cx="128" cy="121" rx="91" ry="40" fill="none" stroke="#045897" stroke-width="7"/>
+      <path class="ice flat" d="M58 123 C66 89 156 80 193 113 C151 97 96 104 58 123Z"/>
+      <path d="M70 137 Q125 161 183 137" fill="none" stroke="#77B8C0" stroke-width="6"/>
+    </g>
+
+    <!-- 上海青。外叶与叶脉作为同一母版复用，套餐中整株入盘。 -->
+    <g id="greens">
+      <path class="jade" d="M111 162 Q62 152 71 98 Q49 70 85 53 Q89 10 128 25 Q170 2 183 39 Q213 44 196 79 Q204 115 159 126 L136 165Z"/>
+      <path d="M125 140 Q138 90 153 51 M142 84 L125 52 M137 103 L173 82" fill="none" stroke="#9BC853" stroke-width="8"/>
+      <path class="lime" d="M116 176 Q60 177 43 145 Q5 134 25 101 Q18 75 47 73 Q71 43 91 80 Q112 86 108 119 L124 156Z"/>
+      <path class="jade" d="M128 182 Q133 131 157 110 Q164 75 196 82 Q233 59 234 98 Q251 125 218 140 Q213 166 173 155Z"/>
+      <path d="M153 162 L207 108 M186 129 L189 107 M179 136 L202 132" fill="none" stroke="#9BC853" stroke-width="7"/>
+      <path d="M58 98 Q73 126 99 149 M81 129 L59 126" fill="none" stroke="#30796C" stroke-width="7"/>
+      <path class="paper" d="M64 204 Q76 180 96 154 C112 132 124 79 139 81 Q158 82 146 119 Q141 153 116 205 L87 224Z"/>
+      <path class="milk" d="M74 224 C28 213 74 169 68 144 Q65 117 77 118 C99 124 117 174 98 205 L89 227Z"/>
+      <path class="paper" d="M83 221 C84 188 104 174 130 158 C153 144 182 125 186 143 C189 154 157 170 149 193 Q132 235 96 231Z"/>
+      <path class="ice flat" d="M102 216 Q137 176 149 176 Q131 217 102 216Z M72 198 L82 157 Q95 184 72 198Z"/>
+      <path class="detail" d="M61 216 L88 234"/>
+    </g>
+
+    <!-- 熟大排留一段露骨，酱色和油亮的切面区别于原料格中的生肉。 -->
+    <g id="braise">
+      <path d="M146 84 L193 54 Q194 27 215 34 Q239 30 236 51 Q247 72 218 74 L172 107Z" class="paper"/>
+      <path d="M26 133 C32 92 81 53 119 58 C142 50 173 55 182 79 Q212 88 215 120 C224 166 170 205 126 210 C71 225 20 195 26 133Z" fill="#8D3327"/>
+      <path d="M27 136 C27 91 73 58 111 54 C136 43 171 53 182 76 Q214 87 206 116 Q194 162 124 180 Q52 196 27 136Z" class="red"/>
+      <path d="M50 141 C57 170 103 164 127 154 Q168 144 186 116 Q180 154 127 172 Q69 187 50 141Z" fill="#8D3327" stroke="none"/>
+      <path d="M49 114 Q64 83 103 77 M136 69 Q157 71 161 81 M65 146 L77 152" fill="none" stroke="#F4B143" stroke-width="10"/>
+      <path d="M85 117 L102 144 M116 100 L133 128 M148 88 L164 112" fill="none" stroke="#803022" stroke-width="10"/>
+      <path d="M88 117 L97 131 M119 100 L128 114 M150 87 L158 100" class="light"/>
+      <g stroke-width="6">
+        <path class="lime" d="M63 99 L111 75 L120 89 L72 113Z"/>
+        <path class="jade" d="M126 141 L174 122 L180 139 L132 157Z"/>
+        <path class="lime" d="M136 114 L159 99 L166 110 L142 125Z"/>
+      </g>
+    </g>
+
+    <g id="shine">
+      <path d="M0 -18 Q1 -2 15 0 Q1 2 0 18 Q-1 2 -15 0 Q-1 -2 0 -18Z" fill="#FFFCED" stroke-width="6"/>
+    </g>
+  </defs>
+
+  <g stroke="#123754" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+    <!-- 第一行 · 原料与餐盘 -->
+    <g id="raw-pork" transform="translate(-3 5)">
+      <title>带骨生大排</title>
+      <path class="paper" d="M144 86 L186 44 Q188 15 211 25 Q239 16 237 42 Q251 65 220 70 L179 112Z"/>
+      <path d="M194 68 L215 48" stroke="#D4A867" stroke-width="7"/>
+      <path d="M22 152 C18 104 65 61 113 54 Q168 38 198 82 Q238 125 197 172 Q165 214 96 222 Q30 224 22 152Z" fill="#D9926A"/>
+      <path d="M21 135 C25 93 72 51 123 46 Q169 40 194 75 C241 125 184 186 107 198 C60 205 12 183 21 135Z" class="paper"/>
+      <path d="M43 135 C50 101 84 73 121 68 Q158 61 179 90 C209 128 161 166 110 176 Q39 187 43 135Z" fill="#DF5941" stroke="#A83A30" stroke-width="6"/>
+      <path d="M83 85 Q126 91 136 119 Q142 144 163 148 M93 88 Q124 107 107 127 Q94 139 101 170 M110 117 L78 129" fill="none" stroke="#FFD7AA" stroke-width="8"/>
+      <path d="M135 83 Q155 83 166 103 M59 147 L64 153" class="light"/>
+      <path d="M58 125 Q65 109 79 104 M160 123 L154 114" stroke="#A83A30" stroke-width="6" fill="none"/>
+      <path class="detail" d="M87 202 L88 214 M107 200 L109 214 M127 196 L131 207"/>
+    </g>
+    <g id="bok-choy" transform="translate(256 0)">
+      <title>上海青</title>
+      <use xlink:href="#greens"/>
+    </g>
+    <g id="folded-dough" transform="translate(509 1) scale(1.025)">
+      <title>未切面坯</title>
+      <g transform="rotate(-7 128 128)">
+        <path d="M34 131 Q48 103 101 95 L215 98 Q253 142 208 178 C170 206 164 226 125 207 Q100 198 68 203 Q6 206 19 170Z" class="gold"/>
+        <path d="M26 148 Q30 121 76 116 L209 119 Q193 170 158 183 C127 192 113 161 59 179 Q18 190 26 148Z" class="paper"/>
+        <path d="M51 156 C96 134 135 186 168 153" fill="none" stroke="#B37036" stroke-width="7"/>
+        <path d="M39 95 Q99 58 101 41 C147 27 192 72 225 64 Q251 95 210 132 C176 174 116 123 65 136 Q18 140 39 95Z" class="gold"/>
+        <path d="M35 103 Q101 77 98 37 C151 23 191 74 226 56 C214 93 188 126 155 119 C114 106 81 79 35 103Z" class="milk" stroke-width="8"/>
+        <path d="M67 110 Q96 104 140 127 M122 56 Q152 61 171 79 M129 79 L148 89" fill="none" stroke="#D79844" stroke-width="6"/>
+        <path d="M53 104 Q27 114 46 139" class="light"/>
+        <circle class="milk flat" cx="193" cy="143" r="5"/>
+        <circle class="milk flat" cx="209" cy="135" r="5"/>
+      </g>
+      <use xlink:href="#shine" transform="translate(54 61) scale(.88)"/>
+      <circle cx="34" cy="77" r="5" class="paper" stroke-width="6"/>
+      <circle cx="70" cy="37" r="5" class="paper" stroke-width="6"/>
+    </g>
+    <g id="stacked-plates" transform="translate(768 0)">
+      <title>空餐盘叠</title>
+      <g transform="rotate(-5 128 128)">
+        <use xlink:href="#plate" transform="translate(0 18)"/>
+        <use xlink:href="#plate" transform="translate(0 -8)"/>
+        <use xlink:href="#plate" transform="translate(0 -35)"/>
+      </g>
+      <use xlink:href="#shine" transform="translate(183 46)"/>
+      <use xlink:href="#shine" transform="translate(207 67) scale(.6)"/>
+    </g>
+
+    <!-- 第二行 · 切配、烹饪、装盘和出餐 -->
+    <g id="cleaver" transform="translate(0 256)">
+      <title>切配台</title>
+      <g transform="rotate(-9 128 170)">
+        <path d="M20 161 Q19 149 36 144 L210 121 Q224 119 230 133 L236 181 Q239 198 215 203 L61 226 Q39 229 33 216Z" fill="#B66A39"/>
+        <path d="M20 158 Q17 145 33 137 L194 108 Q217 103 222 119 L233 160 Q236 174 219 177 L57 203 Q38 206 32 193Z" class="gold"/>
+        <path d="M47 161 L163 137 M74 178 L177 159 M95 189 L142 180" fill="none" stroke="#C57634" stroke-width="6"/>
+        <path d="M65 207 L68 218 M84 205 L88 215 M104 202 L107 212" class="fine"/>
+      </g>
+      <g transform="rotate(-20 128 109)">
+        <path d="M39 53 L169 60 L164 117 Q157 151 80 149 L26 144Z" class="ice"/>
+        <path d="M43 63 L160 69 L156 93 Q104 119 37 106Z" class="paper flat"/>
+        <path d="M35 123 Q99 137 156 114 Q141 154 32 139Z" class="milk flat"/>
+        <path class="detail" d="M34 121 Q99 136 158 111"/>
+        <path class="red" d="M169 60 L225 56 Q235 55 236 68 L236 80 Q236 91 226 91 L168 91Z"/>
+        <path class="gold" d="M169 59 L185 58 L184 92 L166 92Z" stroke-width="7"/>
+        <circle class="ink flat" cx="217" cy="74" r="5"/>
+        <circle class="ink flat" cx="57" cy="79" r="8"/>
+        <path d="M103 81 L82 105 M128 80 L113 100" stroke="#78ACB9" stroke-width="6"/>
+      </g>
+      <path d="M40 79 L25 67 M61 66 L55 46 M81 57 L84 41" stroke-width="8"/>
+    </g>
+    <g id="gas-wok" transform="translate(256 256)">
+      <title>燃气灶</title>
+      <path d="M45 195 L72 195 L68 224 L44 224Z M167 196 L194 196 L193 224 L168 224Z" class="ink"/>
+      <path d="M27 171 L38 146 Q42 135 54 135 H186 Q196 136 202 151 L210 171 V206 Q210 214 200 214 H38 Q27 214 27 202Z" class="red"/>
+      <path d="M28 173 L39 144 Q42 135 55 135 H188 Q195 135 199 144 L209 173Z" class="gold" stroke-width="8"/>
+      <ellipse class="blue" cx="117" cy="150" rx="69" ry="18" stroke-width="7"/>
+      <path fill="#55BCC3" d="M79 157 Q56 145 76 117 L83 137 Q92 135 93 106 Q109 118 110 141 Q127 131 129 101 Q152 122 145 143 Q157 142 164 123 Q179 146 154 156Z" stroke-width="6"/>
+      <path d="M51 194 H80 M51 202 H71" stroke="#FDF2D6" stroke-width="6"/>
+      <circle class="paper" cx="167" cy="194" r="13" stroke-width="6"/>
+      <path d="M168 193 L174 188" stroke-width="6"/>
+      <g transform="translate(0 -7) rotate(-5 125 102)">
+        <path d="M166 93 L204 72 L215 85 L175 110Z" class="paper" stroke-width="8"/>
+        <path d="M196 71 L222 55 Q237 50 239 66 Q241 75 228 79 L206 88Z" class="red" stroke-width="8"/>
+        <path d="M35 88 Q9 77 21 107 L50 112" class="paper" stroke-width="8"/>
+        <path d="M35 82 L187 82 Q188 134 131 138 H95 Q46 132 35 82Z" class="blue"/>
+        <ellipse cx="111" cy="82" rx="76" ry="22" class="ice" stroke-width="9"/>
+        <ellipse cx="111" cy="84" rx="61" ry="12" class="ink flat"/>
+        <path d="M57 108 Q69 124 93 126" class="light"/>
+        <path d="M81 83 Q98 77 119 80" stroke="#F4B143" fill="none" stroke-width="6"/>
+      </g>
+      <path d="M79 50 C66 37 93 36 86 24 M111 45 C96 32 127 31 116 17 M142 47 C135 38 154 34 147 23" class="detail"/>
+      <path d="M76 151 Q61 139 80 122 Q77 137 91 137 Q105 127 103 117 Q115 126 110 140 Q133 136 133 118 Q149 131 141 142 Q160 138 160 128 Q173 147 156 153 Q110 165 76 151Z" fill="#6AD7E0" stroke-width="6"/>
+    </g>
+    <g id="assembly" transform="translate(512 256)">
+      <title>装盘台</title>
+      <g transform="rotate(-7 128 128)">
+        <use xlink:href="#plate" transform="translate(0 -13) scale(1 1.16)"/>
+        <path class="blue flat" d="M68 139 C97 117 105 160 144 126 C123 160 96 131 68 139Z"/>
+        <path class="jade flat" d="M75 151 C105 132 107 170 145 138 C128 165 100 148 75 151Z"/>
+      </g>
+      <g transform="rotate(-10 170 150)">
+        <path class="jade" d="M124 176 Q133 153 150 164 L195 191 Q204 207 187 215 L128 191Z" stroke-width="8"/>
+        <path class="red" d="M179 41 Q190 33 197 45 L136 200 Q131 209 125 202Z" stroke-width="7"/>
+        <path class="red" d="M213 54 Q225 47 230 62 L150 207 Q142 215 139 207Z" stroke-width="7"/>
+        <path d="M179 59 L186 61 M176 69 L182 71 M213 71 L219 75 M208 80 L214 84" stroke="#F4B143" stroke-width="6"/>
+      </g>
+      <use xlink:href="#shine" transform="translate(60 78) scale(1.18)"/>
+      <use xlink:href="#shine" transform="translate(91 57) scale(.75)"/>
+    </g>
+    <g id="service-bell" transform="translate(768 256)">
+      <title>出餐铃</title>
+      <path d="M21 177 H235 V197 Q234 223 128 223 Q21 223 21 197Z" class="blue"/>
+      <ellipse class="ice" cx="128" cy="176" rx="107" ry="30"/>
+      <ellipse cx="128" cy="175" rx="94" ry="21" class="ink flat"/>
+      <path class="paper" d="M118 48 H138 V82 H118Z" stroke-width="8"/>
+      <rect class="red" x="98" y="30" width="60" height="26" rx="13" stroke-width="9"/>
+      <path d="M111 40 H130" class="light" stroke-width="6"/>
+      <path class="gold" d="M43 155 Q49 74 128 72 Q206 74 213 155 Q228 163 212 174 Q170 193 88 183 Q15 174 43 155Z"/>
+      <path class="flat" fill="#DE6B30" d="M146 82 Q204 105 208 158 Q209 171 151 176 Q181 146 146 82Z"/>
+      <path d="M45 156 Q126 179 211 156" class="detail"/>
+      <path d="M70 135 Q78 104 111 96 M78 144 L88 145" fill="none" stroke="#FFFCED" stroke-width="12"/>
+      <path d="M63 71 L47 53 M82 59 L73 33 M194 73 L211 53 M176 58 L184 33 M207 91 L226 85 M47 91 L28 85" class="detail" stroke-width="8"/>
+      <path d="M60 200 L86 205" stroke="#ACD8D6" stroke-width="6"/>
+    </g>
+
+    <!-- 第三行 · 清理与招牌菜。白宽面和深色细面的笔触宽度不同。 -->
+    <g id="waste" transform="translate(11 517)">
+      <title>回收桶</title>
+      <path class="jade" d="M43 88 L211 88 L193 210 Q190 230 126 230 Q60 230 60 210Z"/>
+      <path fill="#235D58" class="flat" d="M169 121 L202 111 L187 212 L161 221Z"/>
+      <path class="lime" d="M34 89 L214 89 L211 112 Q127 137 40 111Z" stroke-width="7"/>
+      <ellipse class="ink" cx="124" cy="90" rx="90" ry="20"/>
+      <path d="M74 75 Q70 60 82 59 L110 62 L116 78 M138 76 L147 55 L178 65 L172 78" class="paper" stroke-width="7"/>
+      <g transform="rotate(-15 110 53)">
+        <path class="paper" d="M80 44 V24 Q80 15 93 15 H120 Q134 15 134 27 V44Z" stroke-width="8"/>
+        <path class="jade" d="M15 55 Q17 30 108 30 Q202 30 205 55 L205 69 Q103 88 15 69Z" stroke-width="9"/>
+        <path class="lime" d="M15 55 Q15 30 108 30 Q202 30 205 55 Q112 70 15 55Z" stroke-width="7"/>
+        <path d="M49 46 L72 43" class="light" stroke-width="6"/>
+      </g>
+      <g transform="translate(127 177) scale(1.03)" fill="#FDF2D6" stroke="#30796C" stroke-width="6">
+        <path id="loop" d="M-32 -23 L-21 -42 Q-13 -54 -4 -41 L9 -22 L17 -27 L14 -3 L-11 -9 L-3 -14 L-13 -30 L-19 -17Z" transform="translate(11 0)"/>
+        <use xlink:href="#loop" transform="rotate(120)"/>
+        <use xlink:href="#loop" transform="rotate(240)"/>
+      </g>
+    </g>
+    <g id="braised-pork" transform="translate(256 512)">
+      <title>红烧大排</title>
+      <use xlink:href="#plate" transform="translate(0 19)"/>
+      <ellipse cx="126" cy="140" rx="85" ry="36" fill="#A43525" stroke="none"/>
+      <use xlink:href="#braise" transform="translate(22 3) scale(.86 .78)"/>
+      <path d="M66 68 Q52 54 66 39 M91 55 Q79 42 93 26" fill="none" stroke-width="7"/>
+      <path d="M136 193 Q154 193 175 185" class="light"/>
+    </g>
+    <g id="hot-oil-noodles" transform="translate(512 512)">
+      <title>油泼面</title>
+      <!-- 筷子挑起两条有折面的白宽面，碗口留足辣油色块。 -->
+      <path class="red" d="M99 46 L214 16 Q226 18 223 29 L99 56Z" stroke-width="7"/>
+      <path class="red" d="M98 63 L225 41 Q238 45 232 55 L99 72Z" stroke-width="7"/>
+      <path class="ice" d="M25 127 Q26 191 79 210 L83 224 Q126 241 174 224 L178 209 Q226 189 231 127Z"/>
+      <path d="M40 157 Q125 199 217 157 Q198 210 128 211 Q60 207 40 157Z" class="blue flat"/>
+      <path d="M78 182 Q127 198 174 182" class="light"/>
+      <ellipse cx="128" cy="127" rx="105" ry="49" class="milk"/>
+      <ellipse cx="128" cy="130" rx="91" ry="37" class="red flat"/>
+      <path d="M48 128 Q55 107 91 111 Q115 105 147 103 Q187 94 209 128" fill="none" stroke="#F4B143" stroke-width="11"/>
+      <path d="M60 119 C103 88 60 62 98 43 Q114 36 133 42 Q154 55 146 76 Q143 105 184 114 L173 135 Q115 112 124 76 Q130 63 113 61 C89 73 134 116 81 139Z" class="milk" stroke-width="7"/>
+      <path d="M105 48 Q126 45 130 56 M83 118 Q100 102 94 83" fill="none" stroke="#F4B143" stroke-width="6"/>
+      <path d="M62 137 C89 165 122 100 165 123 Q177 130 195 126 L201 141 C160 161 142 121 113 149 Q72 172 62 137Z" class="milk" stroke-width="6"/>
+      <path d="M109 112 L122 104 L133 114 L119 123Z M154 147 L172 139 L179 146 L163 155Z M47 117 L64 111 L70 120 L54 126Z" class="jade" stroke-width="6"/>
+      <path d="M112 132 L131 123 M162 111 L173 117" stroke="#CF4B2C" stroke-width="7"/>
+      <path d="M77 146 L89 143 M187 118 L196 125" stroke="#F4B143" stroke-width="6"/>
+    </g>
+    <g id="alumni-combo" transform="translate(773 521) scale(.96)">
+      <title>校友套餐</title>
+      <g transform="rotate(-7 128 128)">
+        <rect class="blue" x="19" y="64" width="217" height="156" rx="33"/>
+        <rect class="ice" x="19" y="47" width="217" height="155" rx="33"/>
+        <rect class="paper" x="34" y="62" width="128" height="124" rx="20" stroke-width="6"/>
+        <rect class="paper" x="172" y="62" width="50" height="124" rx="17" stroke-width="6"/>
+        <path class="milk" d="M50 110 Q33 90 59 79 Q60 54 84 60 Q97 34 119 52 Q145 43 152 68 Q168 91 141 108Z" stroke-width="7"/>
+        <path class="detail" d="M72 77 L83 71 M108 63 L117 70 M129 83 L136 80" stroke="#B88B51"/>
+        <g transform="translate(25 55) scale(.56 .59)" stroke-width="14">
+          <use xlink:href="#braise"/>
+        </g>
+        <g transform="translate(137 18) scale(.41 .66) rotate(-10 128 128)" stroke-width="14">
+          <use xlink:href="#greens"/>
+        </g>
+        <path d="M50 211 H102" stroke="#ACD8D6" stroke-width="6"/>
+      </g>
+    </g>
+
+    <!-- 第四行 · 炒面、四平路春樱、嘉定银杏和通勤车 -->
+    <g id="nanchang-fried-noodles" transform="translate(0 768)">
+      <title>南昌炒面</title>
+      <path class="ice" d="M21 132 Q29 199 78 211 Q82 230 128 230 Q174 230 179 211 Q224 196 235 132Z"/>
+      <path d="M36 169 Q128 218 219 169 M69 201 Q128 224 187 201" fill="none" stroke="#045897" stroke-width="8"/>
+      <ellipse cx="128" cy="134" rx="108" ry="50" class="milk"/>
+      <path d="M38 134 Q31 105 60 93 Q64 60 92 69 Q108 40 139 58 Q165 45 178 74 Q206 74 201 102 Q244 133 195 152 Q134 178 66 158 Q42 150 38 134Z" fill="#823E26" stroke-width="8"/>
+      <g fill="none" stroke="#ED9C3D" stroke-width="6">
+        <path d="M43 128 C48 99 125 128 137 82 C149 48 178 74 170 95 C162 115 198 95 213 128"/>
+        <path d="M58 98 C111 80 130 156 197 114"/>
+        <path d="M59 141 C64 118 139 133 153 97 Q164 76 189 91"/>
+        <path d="M72 153 C84 124 167 160 199 126"/>
+        <path d="M77 85 C94 84 98 66 123 69 C155 75 129 108 170 112"/>
+        <path d="M94 153 C110 139 159 168 197 136"/>
+        <path d="M106 98 Q142 61 144 97"/>
+        <path d="M46 114 Q63 93 101 113 T145 83 M89 90 Q121 52 144 94 M99 78 Q116 67 135 79 M148 124 Q164 119 180 120 T208 112"/>
+        <path d="M50 138 C74 167 129 91 153 128 Q171 146 187 133 M174 151 Q204 143 211 129 M80 119 Q81 139 64 148" stroke="#FFCB62"/>
+      </g>
+      <path class="jade" d="M106 94 Q80 106 56 76 Q29 69 40 49 Q47 28 71 40 Q89 27 91 50 Q113 49 106 94Z" stroke-width="7"/>
+      <path d="M66 57 L105 94 M86 75 L85 61 M84 77 L69 77" stroke="#9BC853" fill="none" stroke-width="6"/>
+      <path class="lime" d="M162 88 Q152 55 176 51 Q178 23 202 34 Q222 26 226 49 Q233 66 210 70 Q195 94 162 88Z" stroke-width="7"/>
+      <path d="M201 52 L164 87 M185 66 L187 53 M185 68 L201 65" stroke="#30796C" fill="none" stroke-width="6"/>
+      <path d="M75 121 Q99 119 117 87 L125 102 Q105 130 75 129Z M153 132 Q175 140 201 108 Q197 146 161 144Z" fill="#EB492A" stroke-width="6"/>
+      <path d="M95 143 L112 134 M134 107 L147 112" stroke="#9BC853" stroke-width="8"/>
+    </g>
+    <g id="cherry-blossom" transform="translate(253 773) scale(1.025)">
+      <title>四平路樱花</title>
+      <path class="jade" d="M100 136 Q40 123 24 224 Q108 218 128 145Z"/>
+      <path d="M58 191 L107 144 M70 180 L66 158 M82 168 L103 165" fill="none" stroke="#9BC853" stroke-width="7"/>
+      <g transform="translate(131 119) rotate(11)">
+        <g id="cherry-petal">
+          <path d="M-10 6 C-42 -16 -72 -77 -32 -96 Q-19 -104 -9 -102 L0 -84 L15 -101 C78 -94 46 -18 10 6Z" fill="#F8AEAF" stroke-width="9"/>
+          <path d="M-29 -80 Q-47 -52 -13 -26 Q-24 -56 -16 -78Z" class="milk flat"/>
+          <path d="M0 -5 L-12 -35 L1 -25 L15 -50 L13 -22 L24 -28 L11 0Z" fill="#DC595A" stroke="none"/>
+        </g>
+        <use xlink:href="#cherry-petal" transform="rotate(72)"/>
+        <use xlink:href="#cherry-petal" transform="rotate(144)"/>
+        <use xlink:href="#cherry-petal" transform="rotate(216)"/>
+        <use xlink:href="#cherry-petal" transform="rotate(288)"/>
+        <circle r="24" class="gold" stroke-width="8"/>
+        <g fill="#FFFCED" stroke-width="6">
+          <path d="M0 -6 V-30 M7 -2 L31 -10 M5 5 L20 25 M-3 5 L-19 25 M-8 -2 L-30 -10"/>
+          <circle cy="-33" r="7"/>
+          <circle cx="32" cy="-11" r="7"/>
+          <circle cx="20" cy="27" r="7"/>
+          <circle cx="-20" cy="27" r="7"/>
+          <circle cx="-32" cy="-11" r="7"/>
+        </g>
+      </g>
+    </g>
+    <g id="ginkgo" transform="translate(512 768)">
+      <title>嘉定银杏</title>
+      <g transform="rotate(-12 128 128)">
+        <path class="gold" d="M117 156 Q121 200 93 224 Q89 235 106 232 Q141 209 132 155Z" stroke-width="8"/>
+        <path class="gold" d="M122 184 C95 147 41 162 22 131 Q9 114 27 99 Q17 76 39 66 Q34 47 59 45 Q67 23 87 30 Q100 13 116 27 L128 85 L142 27 Q165 15 177 35 Q201 28 205 55 Q226 56 224 81 Q245 88 234 109 Q248 134 218 143 C191 158 147 148 122 184Z"/>
+        <path class="flat" fill="#FFDE73" d="M40 91 Q65 38 103 41 L116 120 Q72 60 40 91Z M151 37 Q199 42 213 87 Q171 73 143 114Z"/>
+        <path d="M37 117 Q93 125 122 172 M50 82 Q103 117 122 164 M83 52 Q118 106 126 164 M212 116 Q158 127 132 164 M199 77 Q159 100 130 156 M166 52 Q149 99 128 143 M128 90 L127 157" fill="none" stroke="#BD5B24" stroke-width="6"/>
+        <path d="M37 113 Q37 129 61 134 M195 124 L218 115" class="light"/>
+      </g>
+    </g>
+    <g id="campus-bicycle" transform="translate(770 777) scale(.985)">
+      <title>校园自行车</title>
+      <g id="wheel">
+        <circle cx="65" cy="155" r="49" class="paper" stroke-width="12"/>
+        <g class="fine" stroke="#77ACB1">
+          <path d="M65 113 V197 M23 155 H107 M35 125 L95 185 M35 185 L95 125"/>
+        </g>
+        <circle cx="65" cy="155" r="42" fill="none" stroke="#30796C" stroke-width="6"/>
+      </g>
+      <use xlink:href="#wheel" transform="translate(126 0)"/>
+      <path d="M30 92 L81 92 L105 149 M64 155 L41 92 M65 155 L91 91 M93 97 L172 88 L112 155Z M81 68 L112 155 M191 155 L163 54 L138 51" fill="none" stroke-width="13"/>
+      <path d="M65 155 L91 91 M93 97 L172 88 L112 155Z M81 68 L112 155 M191 155 L163 54" fill="none" stroke="#137EB0" stroke-width="6"/>
+      <path d="M65 147 L112 142 Q130 143 128 157 Q126 170 111 169 L64 163 Q54 155 65 147Z" class="gold" stroke-width="7"/>
+      <path d="M59 64 Q76 58 100 67 Q106 78 87 80 L66 80 Q55 78 59 64Z" class="red" stroke-width="7"/>
+      <path d="M112 155 L119 176 L134 176 M131 50 L148 50" fill="none" stroke-width="9"/>
+      <circle cx="191" cy="155" r="9" class="gold" stroke-width="6"/>
+      <path d="M183 65 L176 40 L202 34 L212 61Z" class="red" stroke-width="6"/>
+      <path d="M175 66 L232 57 L226 94 L189 100Z" class="gold" stroke-width="8"/>
+      <path d="M191 76 L219 72 M195 86 L218 83" stroke-width="6"/>
+    </g>
+  </g>
+</svg>

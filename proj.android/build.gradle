@@ -4,6 +4,7 @@ buildscript {
         mavenCentral()
     }
     dependencies {
+        // 与仓库中的 Gradle 7.5.1 wrapper 配套，应用和引擎共用同一 Android 插件。
         classpath 'com.android.tools.build:gradle:7.4.2'
     }
 }

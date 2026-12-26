@@ -97,6 +97,15 @@
     <ClCompile Include="..\Classes\ui\KitchenScene.cpp">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </ClCompile>
+    <ClCompile Include="..\Classes\ui\KitchenBoard.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="..\tests\SceneTests.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="..\proj.win32\main.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
     <ClCompile Include="..\Classes\ui\MainScene.cpp">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </ClCompile>
@@ -117,6 +126,7 @@
     <ClInclude Include="..\Classes\net\Protocol.h" />
     <ClInclude Include="..\Classes\net\RoomController.h" />
     <ClInclude Include="..\Classes\ui\KitchenScene.h" />
+    <ClInclude Include="..\Classes\ui\KitchenBoard.h" />
     <ClInclude Include="..\Classes\ui\MainScene.h" />
     <ClInclude Include="..\Classes\ui\Widgets.h" />
     <ClInclude Include="..\third_party\json.hpp" />
@@ -124,6 +134,9 @@
   <ItemGroup>
     <None Include="..\README.md" />
     <None Include="..\docs\项目文档.md" />
+    <None Include="..\docs\面向对象答辩指南.md" />
+    <None Include="..\docs\美术与素材.md" />
+    <None Include="..\ai-logs\2026-12-24-campus.md" />
     <None Include="..\CMakeLists.txt" />
     <None Include="..\proj.android\settings.gradle" />
     <None Include="..\proj.android\app\build.gradle" />

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -10,18 +11,26 @@
 
 namespace kitchen {
 
-constexpr int kProtocolVersion = 1;
+// 规则层用世界坐标和秒描述运动，不依赖 Cocos 屏幕尺寸。
+// v2 替换了原有食材、菜谱的含义，新增任务状态，旧客户端不能按相同编号解释新包。
+constexpr int kProtocolVersion = 2;
 constexpr uint16_t kDefaultPort = 47077;
 constexpr float kFixedStep = 1.0F / 30.0F;
 constexpr float kPlayerRadius = 18.0F;
 constexpr float kPlayerSpeed = 175.0F;
-constexpr float kInteractRange = 66.0F;
+// 玩家中心到矩形工位边缘的最大交互距离，包含玩家半径。
+constexpr float kInteractRange = 42.0F;
 constexpr float kCutSeconds = 2.5F;
 constexpr float kCookSeconds = 4.0F;
-constexpr float kBurnSeconds = 8.0F;
-// How long the host keeps a disconnected guest's seat and reconnect token.
+constexpr float kBurnSeconds = 8.0F;  // 自下锅起累计，含前 4 秒加热。
+constexpr float kExtraPrepSeconds = 20.0F;  // 双食材菜的额外备餐时间。
+constexpr int kMissionBonus = 50;  // 同一局全队共用一次校园任务奖励。
+constexpr std::size_t kPlateCapacity = 4;
+constexpr std::size_t kEventHistoryLimit = 40;
+// 席位保留时间由房间维护，独立于可暂停的关卡计时。
 constexpr float kReconnectRetentionSeconds = 60.0F;
 
+// 轻量值类型。运算符返回新向量，计算候选位置时不会先修改玩家。
 struct Vec2 {
     float x{0.0F};
     float y{0.0F};
@@ -36,6 +45,7 @@ inline float DistanceSquared(const Vec2& a, const Vec2& b) {
     return dx * dx + dy * dy;
 }
 
+// 保留摇杆的小幅输入，但把过大的方向压到单位圆内，防止斜向移动加速。
 inline Vec2 ClampDirection(float x, float y) {
     if (!std::isfinite(x) || !std::isfinite(y)) {
         return {};
@@ -48,12 +58,13 @@ inline Vec2 ClampDirection(float x, float y) {
     return {x * inverse_length, y * inverse_length};
 }
 
+// 部分枚举的底层数值也用于网络协议。添加成员时要同步检查协议范围，避免重排旧值。
 enum class LevelId { SunnyKitchen = 1, IslandKitchen = 2 };
 enum class Phase { Lobby, Playing, Paused, Finished };
 enum class StationType {
-    TomatoSource,
-    OnionSource,
-    ChickenSource,
+    PorkChopSource,
+    GreensSource,
+    DoughSource,
     PlateSource,
     CuttingBoard,
     Stove,
@@ -61,10 +72,10 @@ enum class StationType {
     Serving,
     Trash,
 };
-enum class Ingredient { Tomato, Onion, Chicken };
+enum class Ingredient { PorkChop, Greens, Dough };
 enum class HeatState { Raw, Cooked, Burnt };
 enum class ItemKind { Food, Plate };
-enum class RecipeId { TomatoSoup, FriedChicken, GardenVegetables };
+enum class RecipeId { BraisedChop, OilNoodles, AlumniCombo, NanchangNoodles };
 enum class RejectCode {
     None,
     BadMessage,
@@ -85,9 +96,11 @@ enum class RejectCode {
     InvalidDirection,
 };
 
+// 单个物品的两种形态。食材携带工序状态，餐盘按值拥有食材，不依赖工位的寿命。
+// Food 和 Plate 工厂集中初始化，规则层只允许把 Food 加入 Plate。
 struct Item {
     ItemKind kind{ItemKind::Food};
-    Ingredient ingredient{Ingredient::Tomato};
+    Ingredient ingredient{Ingredient::PorkChop};
     bool chopped{false};
     HeatState heat{HeatState::Raw};
     std::vector<Item> foods;
@@ -97,6 +110,7 @@ struct Item {
     bool IsBurnt() const;
 };
 
+// 每个玩家只有一个可选槽位，端起一盘校友套餐仍然只占一只手。
 struct Player {
     int id{0};
     std::string name;
@@ -107,6 +121,7 @@ struct Player {
     bool ready{false};
 };
 
+// 工位占用情况和加工进度属于工位。玩家离开后它仍继续加工，搭档也可以来取。
 struct Station {
     int id{0};
     StationType type{StationType::Assembly};
@@ -114,6 +129,9 @@ struct Station {
     Vec2 half_size{34.0F, 30.0F};
     std::optional<Item> item;
     float elapsed{0.0F};
+
+    // 界面提示和取走判定共用该查询，避免两边重复判断火候。
+    bool IsProcessing() const;
 };
 
 struct Rect {
@@ -121,13 +139,15 @@ struct Rect {
     Vec2 half_size;
 };
 
+// 订单号唯一标识一次需求。相同菜谱的两张订单可以有不同的剩余时间。
 struct Order {
     uint64_t id{0};
-    RecipeId recipe{RecipeId::TomatoSoup};
+    RecipeId recipe{RecipeId::BraisedChop};
     float remaining_seconds{0.0F};
     float initial_seconds{0.0F};
 };
 
+// 关卡蓝图。GameSession::Reset 复制初始工位，运行时修改不污染下一局。
 struct KitchenLevel {
     LevelId id{LevelId::SunnyKitchen};
     std::string name;
@@ -136,17 +156,14 @@ struct KitchenLevel {
     int target_score{400};
     float order_seconds{55.0F};
     int max_orders{3};
+    // 关卡只定义任务内容，是否已获奖励是每一局各自的状态。
+    RecipeId mission_recipe{RecipeId::AlumniCombo};
+    std::string mission_name;
+    std::string mission_note;  // 开局留言和选关预览共用，不参与判分。
     std::vector<RecipeId> order_sequence;
     std::vector<Station> stations;
     std::vector<Rect> walls;
     std::vector<Vec2> spawn_points;
-};
-
-struct ScoreResult {
-    int score_delta{0};
-    uint64_t order_id{0};
-    bool served{false};
-    bool won{false};
 };
 
 }  // namespace kitchen

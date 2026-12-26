@@ -1,0 +1,7 @@
+PASS menu, modal, island level
+PASS Jiading night reading, 180 + 50
+PASS keyboard pause, resume, restart, menu
+PASS keyboard, joystick, action
+PASS tap route, processing, assembly, delivery
+PASS Siping alumni, 100 + 200 + 50
+PASS finish, replay

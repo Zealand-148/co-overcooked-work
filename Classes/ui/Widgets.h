@@ -8,34 +8,62 @@
 
 namespace kitchen::ui {
 
-// The UI layer draws with Cocos vectors; rule-layer vectors stay in namespace kitchen.
-// This alias prevents unqualified Vec2 from accidentally resolving to kitchen::Vec2.
+// UI 使用引擎坐标，规则层的 kitchen::Vec2 不依赖 Cocos。
 using Vec2 = cocos2d::Vec2;
+using Color = cocos2d::Color3B;
+namespace theme {
+inline const Color Ink{16, 52, 81}, Blue{0, 87, 153}, Lake{17, 121, 120};
+inline const Color Paper{255, 250, 237}, Mist{219, 237, 249}, Slate{65, 93, 116};
+inline const Color Orange{213, 77, 24}, Gold{255, 202, 86}, Red{189, 50, 50};
+}  // namespace theme
 
-cocos2d::Label* Text(cocos2d::Node* parent, const std::string& text, float x, float y,
-                     float size = 24, cocos2d::Color3B color = cocos2d::Color3B(60, 47, 42),
-                     cocos2d::TextHAlignment alignment = cocos2d::TextHAlignment::CENTER);
-cocos2d::DrawNode* Panel(cocos2d::Node* parent, float x, float y, float width, float height,
-                         cocos2d::Color4F fill, cocos2d::Color4F border = cocos2d::Color4F(0, 0, 0, 0));
-
-class Button : public cocos2d::LayerColor {
-public:
-    static Button* Create(const std::string& text, const cocos2d::Vec2& position,
-                          const cocos2d::Size& size, std::function<void()> callback,
-                          cocos2d::Color3B color = cocos2d::Color3B(196, 89, 58), int priority = 0);
-    bool Init(const std::string& text, const cocos2d::Vec2& position, const cocos2d::Size& size,
-              std::function<void()> callback, cocos2d::Color3B color, int priority);
-    void SetText(const std::string& text);
-
-private:
-    cocos2d::Label* label_{nullptr};
-    std::function<void()> callback_;
-    bool pressed_{false};
+// 枚举仅用于图集索引，不参与存盘和网络协议。
+enum class Art {
+    PorkChop, Greens, Dough, Plates, Board, Stove, Assembly, Bell, Bin,
+    BraisedChop, OilNoodles, AlumniCombo, NanchangNoodles, Blossom, Ginkgo, Bicycle,
+    ChefBlue, ChefOrange
 };
 
-void AddModalShield(cocos2d::Node* parent, const cocos2d::Color4B& color);
+Art RecipeIcon(RecipeId id);
+Art StationIcon(StationType type);
+Art ItemIcon(const Item& item);
+cocos2d::Sprite* Icon(cocos2d::Node* parent, Art art, float x, float y, float size, int z = 3);
+void SmoothIcon(cocos2d::Sprite* sprite);
+void Poster(cocos2d::Node* parent, LevelId level);
+void Campus(cocos2d::Node* parent, LevelId level);
+cocos2d::Label* Text(cocos2d::Node* parent, const std::string& text, float x, float y,
+                     float size = 24, Color color = theme::Ink,
+                     cocos2d::TextHAlignment alignment = cocos2d::TextHAlignment::CENTER);
+void FitText(cocos2d::Label* label, float width);
+cocos2d::DrawNode* Panel(cocos2d::Node* parent, float x, float y, float width, float height,
+                         Color fill, float radius = 12, int z = 0);
+void RoundRect(cocos2d::DrawNode* pen, float x, float y, float w, float h,
+               float radius, cocos2d::Color4F fill);
+void Ticket(cocos2d::Node* parent, float x, float y, float w, float h);
+
+// 场景通过回调注入行为。按钮只负责命中、按压和取消，不需要知道任何游戏规则。
+class Button : public cocos2d::LayerColor {
+public:
+    static Button* Create(const std::string& text, const Vec2& position,
+                          const cocos2d::Size& size, std::function<void()> callback,
+                          Color color = theme::Blue);
+    void SetText(const std::string& text);
+    void SetFill(Color color);
+    void CancelPress();
+
+private:
+    bool Init(const std::string& text, const Vec2& position, const cocos2d::Size& size,
+              std::function<void()> callback, Color color);
+    bool Hit(cocos2d::Touch* touch) const;
+    cocos2d::Label* label_{nullptr};
+    cocos2d::DrawNode* face_{nullptr};
+    std::function<void()> callback_;
+    int finger_{-1};
+    Color fill_{};
+};
+
+void AddModalShield(cocos2d::Node* parent);
 std::string DescribeItem(const Item* item);
-std::string StationHint(StationType type);
 bool IsValidIpv4(const std::string& host);
 void ShowLocalIpv4(std::function<void(const std::string&)> callback);
 

@@ -1,18 +1,43 @@
 #include "Protocol.h"
 
+#include <limits>
 #include <set>
 #include <stdexcept>
+#include <type_traits>
 
 namespace kitchen {
 
 namespace {
 
+// 模板统一读取必填字段。JSON 库默认允许数字间隐式转换，需要先挡住负序号转无符号、
+// 小数截成枚举值等情况，再交给各自规则校验数值范围。
 template <typename T>
 T Checked(const Json& parent, const char* key) {
     if (!parent.contains(key)) {
         throw std::invalid_argument(std::string("Missing field: ") + key);
     }
-    return parent.at(key).get<T>();
+    const Json& field = parent.at(key);
+    if constexpr (std::is_same_v<T, uint64_t>) {
+        if (!field.is_number_integer() || (!field.is_number_unsigned() && field.get<int64_t>() < 0)) {
+            throw std::invalid_argument(std::string("Invalid unsigned field: ") + key);
+        }
+    } else if constexpr (std::is_same_v<T, int>) {
+        if (!field.is_number_integer() ||
+            (field.is_number_unsigned() && field.get<uint64_t>() > std::numeric_limits<int>::max()) ||
+            (!field.is_number_unsigned() && (field.get<int64_t>() < std::numeric_limits<int>::min() ||
+                                              field.get<int64_t>() > std::numeric_limits<int>::max()))) {
+            throw std::invalid_argument(std::string("Invalid integer field: ") + key);
+        }
+    } else if constexpr (std::is_same_v<T, bool>) {
+        if (!field.is_boolean()) {
+            throw std::invalid_argument(std::string("Expected boolean: ") + key);
+        }
+    } else if constexpr (std::is_same_v<T, float>) {
+        if (!field.is_number()) {
+            throw std::invalid_argument(std::string("Expected number: ") + key);
+        }
+    }
+    return field.get<T>();
 }
 
 float FiniteFloat(const Json& parent, const char* key, float minimum, float maximum) {
@@ -23,10 +48,8 @@ float FiniteFloat(const Json& parent, const char* key, float minimum, float maxi
     return value;
 }
 
-// nlohmann::json destroys nested values recursively. A small malicious frame
-// (well under the 128 KiB packet limit) can nest tens of thousands of arrays
-// and overflow the stack while parsing, destroying or re-serializing the
-// value. Bound the container nesting before handing bytes to the parser.
+// 在解析器构造嵌套对象前先线性扫描，避免深层递归耗尽栈空间。
+// 字符串里的括号不计入深度，escaped 保证转义引号不会提前结束字符串。
 void CheckNestingDepth(const std::string& bytes) {
     size_t depth = 0;
     bool in_string = false;
@@ -68,7 +91,7 @@ Json DecodeMessage(const std::string& bytes) {
     if (bytes.empty() || bytes.size() > kMaxPacketBytes) {
         throw std::invalid_argument("Empty, oversized or malformed packet");
     }
-    // Must run before accept/parse: those are recursive too.
+    // 深度检查要早于 accept 和 parse，此处先验证外层消息，再按 type 分派。
     CheckNestingDepth(bytes);
     if (!Json::accept(bytes)) {
         throw std::invalid_argument("Empty, oversized or malformed packet");
@@ -77,12 +100,14 @@ Json DecodeMessage(const std::string& bytes) {
     if (!value.is_object() || !value.contains("type") || !value.at("type").is_string()) {
         throw std::invalid_argument("Packet requires a string type");
     }
-    if (value.contains("protocol") && value.at("protocol") != kProtocolVersion) {
+    // 同一枚举值在旧版对应不同食材，缺少版本号也不能推测为兼容。
+    if (Checked<int>(value, "protocol") != kProtocolVersion) {
         throw std::invalid_argument("Unsupported protocol version");
     }
     return value;
 }
 
+// 餐盘组合多个食材，复用同一套食材序列化。读取时还要拒绝餐盘嵌套餐盘。
 Json ItemToJson(const Item& item) {
     Json foods = Json::array();
     if (item.kind == ItemKind::Plate) {
@@ -114,10 +139,10 @@ Item ItemFromJson(const Json& value) {
             }
         }
     } else if (kind == "food") {
-        item = Item::Food(Ingredient::Tomato);
+        item = Item::Food(Ingredient::PorkChop);
         const int ingredient = Checked<int>(value, "ingredient");
-        if (ingredient < static_cast<int>(Ingredient::Tomato) ||
-            ingredient > static_cast<int>(Ingredient::Chicken)) {
+        if (ingredient < static_cast<int>(Ingredient::PorkChop) ||
+            ingredient > static_cast<int>(Ingredient::Dough)) {
             throw std::invalid_argument("Invalid ingredient");
         }
         item.ingredient = static_cast<Ingredient>(ingredient);
@@ -138,12 +163,14 @@ Item ItemFromJson(const Json& value) {
     return item;
 }
 
+// 只采集规则层公开的只读视图，保留物品缺席与空餐盘的区别，分别编码为 null 和 plate。
 Json SnapshotToJson(const GameSession& session, uint64_t elapsed_ticks) {
     Json snapshot = {
         {"revision", session.revision()}, {"level", static_cast<int>(session.level().id)},
         {"phase", static_cast<int>(session.phase())}, {"remaining", session.remaining_seconds()},
         {"score", session.score()}, {"target", session.level().target_score},
-        {"won", session.won()}, {"ticks", elapsed_ticks},
+        {"won", session.won()}, {"mission_completed", session.mission_completed()},
+        {"ticks", elapsed_ticks},
         {"players", Json::array()}, {"stations", Json::array()}, {"orders", Json::array()},
         {"events", session.event_log()}};
     for (const Player& player : session.players()) {
@@ -196,10 +223,9 @@ GameSnapshot SnapshotFromJson(const Json& value) {
         throw std::invalid_argument("Negative score");
     }
     snapshot.won = Checked<bool>(value, "won");
+    snapshot.mission_completed = Checked<bool>(value, "mission_completed");
     const KitchenLevel& definition = BuildLevel(snapshot.level_id);
-    // The UI trusts the host snapshot for the score display and result title.
-    // A target, remaining time or won flag that contradicts the level rules is
-    // a corrupted/tampered payload, not a valid game state.
+    // 得分、时长和达标结果在界面中相互关联，用本地关卡定义交叉检查。
     if (snapshot.target_score != definition.target_score) {
         throw std::invalid_argument("Snapshot target does not match the level definition");
     }
@@ -209,6 +235,12 @@ GameSnapshot SnapshotFromJson(const Json& value) {
     if (snapshot.won != (snapshot.score >= snapshot.target_score)) {
         throw std::invalid_argument("Snapshot won flag contradicts the score");
     }
+    // 完成任务意味着至少成功交过一次指定菜品并拿到奖励，回到大厅后该标记必须清零。
+    if (snapshot.mission_completed &&
+        (snapshot.phase == Phase::Lobby ||
+         snapshot.score < RecipeBook::Get(definition.mission_recipe).points + kMissionBonus)) {
+        throw std::invalid_argument("Mission completion contradicts the score or phase");
+    }
     const Json& players = value.at("players");
     if (!players.is_array() || players.size() < 1 || players.size() > 2) {
         throw std::invalid_argument("Snapshot must have 1 or 2 players");
@@ -216,8 +248,7 @@ GameSnapshot SnapshotFromJson(const Json& value) {
     for (const Json& entry : players) {
         Player player;
         player.id = Checked<int>(entry, "id");
-        // Seats are dense and ordered; a forged or duplicated id would make
-        // the UI look up the wrong role or render two identical players.
+        // 界面按席位查找角色，编号必须从 0 起连续且与数组顺序一致。
         if (player.id != static_cast<int>(snapshot.players.size())) {
             throw std::invalid_argument("Invalid or duplicate player id");
         }
@@ -231,6 +262,7 @@ GameSnapshot SnapshotFromJson(const Json& value) {
         }
         snapshot.players.push_back(std::move(player));
     }
+    // 地图和碰撞盒由关卡定义决定，可变部分只有工位内容与加工时间。
     const Json& stations = value.at("stations");
     if (!stations.is_array() || stations.size() != definition.stations.size()) {
         throw std::invalid_argument("Unexpected station collection");
@@ -253,9 +285,10 @@ GameSnapshot SnapshotFromJson(const Json& value) {
         snapshot.stations.push_back(std::move(station));
     }
     const Json& orders = value.at("orders");
-    if (!orders.is_array() || orders.size() > 8) {
+    if (!orders.is_array() || orders.size() > static_cast<size_t>(definition.max_orders)) {
         throw std::invalid_argument("Invalid order collection");
     }
+    // 同菜可以重复出现，订单号仍要唯一，保证提交一次只结算一张订单。
     std::set<uint64_t> seen_order_ids;
     for (const Json& entry : orders) {
         const uint64_t order_id = Checked<uint64_t>(entry, "id");
@@ -266,8 +299,8 @@ GameSnapshot SnapshotFromJson(const Json& value) {
             {order_id, static_cast<RecipeId>(Checked<int>(entry, "recipe")),
              FiniteFloat(entry, "remaining", 0.0F, 900.0F),
              FiniteFloat(entry, "initial", 1.0F, 900.0F)});
-        if (snapshot.orders.back().recipe < RecipeId::TomatoSoup ||
-            snapshot.orders.back().recipe > RecipeId::GardenVegetables) {
+        if (snapshot.orders.back().recipe < RecipeId::BraisedChop ||
+            snapshot.orders.back().recipe > RecipeId::NanchangNoodles) {
             throw std::invalid_argument("Invalid recipe");
         }
         if (snapshot.orders.back().remaining_seconds > snapshot.orders.back().initial_seconds) {
@@ -287,6 +320,7 @@ Json CommandToJson(const Command& command) {
             {"flag", command.flag}};
 }
 
+// 此处校验动作名和输入范围。能否操作、是否重复、谁有权重开由房间和会话判定。
 Command CommandFromJson(const Json& value) {
     if (Checked<std::string>(value, "type") != "command") {
         throw std::invalid_argument("Expected command");

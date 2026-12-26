@@ -1,6 +1,7 @@
 #include "MainScene.h"
 
 #include "ui/KitchenScene.h"
+#include "core/Recipe.h"
 #include "ui/UIEditBox/UIEditBox.h"
 
 USING_NS_CC;
@@ -8,10 +9,9 @@ USING_NS_CC;
 namespace kitchen::ui {
 
 Scene* MainScene::Create() {
-    // Cocos' Scene::create() constructs a plain Scene, so a derived class must
-    // allocate its own type or init()/BuildMenu() would never be called.
-    MainScene* scene = new (std::nothrow) MainScene();
-    if (scene != nullptr && scene->init()) {
+    // Scene::create() 只构造基类。自定义工厂确保调用本类的 init，并遵循引擎引用计数。
+    auto* scene = new (std::nothrow) MainScene();
+    if (scene && scene->init()) {
         scene->autorelease();
         return scene;
     }
@@ -26,127 +26,157 @@ bool MainScene::init() {
 }
 
 void MainScene::BuildMenu() {
-    LayerColor* background = LayerColor::create(Color4B(247, 242, 227, 255), 1280, 720);
-    background->setPosition({0, 0});
-    addChild(background);
-    Panel(this, 0, 565, 1280, 155, Color4F(0.29F, 0.22F, 0.18F, 1));
-    Text(this, "灶台小队", 64, 661, 62, Color3B(255, 236, 185), TextHAlignment::LEFT);
-    Text(this, "限时餐厅  ·  Cocos2d-x  ·  局域网双人协作", 69, 603, 23,
-         Color3B(240, 208, 169), TextHAlignment::LEFT);
-    Button* help = Button::Create("玩法说明", {1066, 625}, {160, 58}, [this] { ShowHelp(); },
-                                  Color3B(131, 111, 91));
-    addChild(help);
-
-    auto make_level = [&](LevelId level, float x, const std::string& title,
-                          const std::string& detail, int target, Color3B accent) {
-        Node* card = Node::create();
-        card->setPosition({x, 144});
-        addChild(card);
-        Panel(card, 0, 0, 536, 336, Color4F::WHITE, Color4F(0.82F, 0.76F, 0.65F, 1));
-        Panel(card, 0, 290, 536, 46, Color4F(accent));
-        Text(card, title, 24, 245, 34, Color3B(64, 50, 41), TextHAlignment::LEFT);
-        Text(card, detail, 24, 205, 20, Color3B(117, 96, 77), TextHAlignment::LEFT);
-        Text(card, "目标 " + std::to_string(target) + " 分 / 多张订单同时倒计时", 24, 163, 21,
-             Color3B(117, 96, 77), TextHAlignment::LEFT);
-        Button* solo = Button::Create("单人开始", {24, 28}, {228, 70}, [this, level] { Start(level, false); },
-                                      Color3B(192, 93, 56));
-        card->addChild(solo);
-        Button* host = Button::Create("创建双人房间", {280, 28}, {228, 70}, [this, level] { Start(level, true); },
-                                      Color3B(57, 127, 115));
-        card->addChild(host);
+    scenery_ = Node::create();
+    addChild(scenery_, -2);
+    // 以 720 像素为界，左边是一整张校区版画，右边的餐券独立使用局部坐标。
+    auto* ticket = Node::create();
+    ticket->setPosition({720, 0});
+    addChild(ticket);
+    Panel(ticket, 0, 0, 560, 720, Color(255, 246, 219), 0, -1);
+    auto* rule = DrawNode::create();
+    ticket->addChild(rule);
+    rule->drawSolidRect({0, 0}, {5, 720}, Color4F(theme::Ink));
+    rule->drawSolidRect({40, 560}, {520, 563}, Color4F(theme::Ink));
+    rule->drawSolidRect({40, 553}, {520, 554}, Color4F(theme::Ink));
+    for (int x = 41; x < 520; x += 16) {
+        rule->drawSolidRect({static_cast<float>(x), 137}, {x + 9.f, 139}, Color4F(0.36F, 0.44F, 0.45F, 1));
+    }
+    // 采用学校标识原有蓝色并保持比例，标识本身不做裁切或拉伸。
+    auto* seal = Sprite::create("tongji.png");
+    SmoothIcon(seal);
+    seal->setPosition({106, 633});
+    seal->setScale(105.f / seal->getContentSize().width);
+    ticket->addChild(seal);
+    Text(ticket, "灶台小队", 333, 654, 59, theme::Ink)->enableBold();
+    Text(ticket, "同 济 大 学    ·    校 园 食 堂", 333, 595, 20, theme::Blue);
+    Text(ticket, "选择校区", 42, 523, 24, theme::Ink, TextHAlignment::LEFT)->enableBold();
+    note_ = Text(ticket, "", 518, 522, 19, theme::Slate, TextHAlignment::RIGHT);
+    const auto make_card = [this, ticket](LevelId id, int i, float y, const std::string& campus) {
+        // 关卡时长、目标与任务菜均来自同一份关卡配置，避免菜单与实际计分漂移。
+        const KitchenLevel level = BuildLevel(id);
+        const Recipe& dish = RecipeBook::Get(level.mission_recipe);
+        auto* card = Button::Create("", {40, y}, {480, 110}, [this, id] { SelectLevel(id); });
+        ticket->addChild(card);
+        cards_[i] = card;
+        Icon(card, RecipeIcon(dish.id), 55, 56, 87);
+        Text(card, campus + "  ·  " + level.name, 110, 84, 24, Color::WHITE, TextHAlignment::LEFT)->enableBold();
+        const std::string detail = std::to_string(static_cast<int>(level.duration_seconds)) + " 秒   /   " +
+            std::to_string(level.target_score) + " 分   /   " + std::to_string(level.max_orders) + " 单并行";
+        Text(card, detail, 110, 53, 18, theme::Mist, TextHAlignment::LEFT);
+        const auto task = level.mission_name + "    " + dish.name + "  +" + std::to_string(kMissionBonus);
+        FitText(Text(card, task, 110, 24, 19, Color(255, 229, 160), TextHAlignment::LEFT), 350.f);
+        markers_[i] = Text(card, "", 434, 81, 19, theme::Gold);
     };
-    make_level(LevelId::SunnyKitchen, 62, "01  阳光小厨", "开放厨房 · 熟悉分工与完整加工流程", 400,
-               Color3B(202, 119, 71));
-    make_level(LevelId::IslandKitchen, 682, "02  环岛餐厅", "中央双岛 · 双切配台 · 更长的双蔬订单", 500,
-               Color3B(78, 134, 121));
+    make_card(LevelId::SunnyKitchen, 0, 382, "四平路");
+    make_card(LevelId::IslandKitchen, 1, 253, "嘉定");
+    SelectLevel(LevelId::SunnyKitchen);
 
-    Button* join = Button::Create("加入房间 / 恢复会话", {62, 62}, {360, 58}, [this] { ShowJoinDialog(); },
-                                   Color3B(75, 107, 149));
-    addChild(join);
-    const std::string token = UserDefault::getInstance()->getStringForKey("lan_reconnect_token");
-    saved_session_label_ = Text(this,
-        token.empty() ? "联机：两台手机连接同一 Wi-Fi，端口 47077" : "检测到可恢复会话，点击左侧按钮选择重连或重新加入",
-        458, 93, 20, Color3B(102, 87, 73), TextHAlignment::LEFT);
-    Text(this, "原创程序化界面 · 无需账号 · 房主保留权威对局", 458, 59, 17,
-         Color3B(147, 128, 106), TextHAlignment::LEFT);
+    ticket->addChild(Button::Create("单人开始", {40, 163}, {230, 66}, [this] { Start(false); }, theme::Orange));
+    ticket->addChild(Button::Create("双人建房", {290, 163}, {230, 66}, [this] { Start(true); }, theme::Lake));
+    const bool saved = !UserDefault::getInstance()->getStringForKey("lan_reconnect_token").empty();
+    ticket->addChild(Button::Create(saved ? "加入房间 / 重连" : "加入房间",
+        {40, 55}, {230, 57}, [this] { ShowJoinDialog(); }, theme::Ink));
+    ticket->addChild(Button::Create("玩法与菜谱", {290, 55}, {230, 57}, [this] { ShowHelp(); }, theme::Ink));
+    Text(ticket, "双人模式需连接同一局域网", 280, 23, 16, theme::Slate);
 }
 
-void MainScene::Start(LevelId level, bool coop) {
-    Director::getInstance()->replaceScene(KitchenScene::Create(level, coop));
+void MainScene::SelectLevel(LevelId level) {
+    selected_ = level;
+    scenery_->removeAllChildren();
+    Poster(scenery_, level);
+    note_->setString("“" + BuildLevel(level).mission_note + "”");
+    FitText(note_, 355);
+    const bool spring = level == LevelId::SunnyKitchen;
+    for (int i = 0; i < 2; ++i) {
+        const bool active = (i == 0) == spring;
+        cards_[i]->SetFill(active ? theme::Blue : Color(65, 90, 100));
+        markers_[i]->setString(active ? "已选" : "选择");
+        markers_[i]->setTextColor(Color4B(active ? theme::Gold : theme::Mist));
+    }
+}
+
+void MainScene::Start(bool coop) {
+    Director::getInstance()->replaceScene(KitchenScene::Create(selected_, coop));
 }
 
 void MainScene::ShowJoinDialog() {
-    Node* dialog = Node::create();
+    auto* dialog = Node::create();
     addChild(dialog, 20);
-    AddModalShield(dialog, Color4B(30, 24, 20, 190));
-    Panel(dialog, 285, 146, 710, 436, Color4F(1.0F, 0.98F, 0.93F, 1));
-    Text(dialog, "加入局域网厨房", 640, 531, 38);
-    Text(dialog, "输入房主界面显示的 IPv4 地址；请先让房主创建房间", 640, 482, 21,
-         Color3B(119, 94, 73));
-    Panel(dialog, 375, 367, 530, 66, Color4F::WHITE, Color4F(0.65F, 0.60F, 0.52F, 1));
-    cocos2d::ui::EditBox* address = cocos2d::ui::EditBox::create(
-        Size(500, 56), cocos2d::ui::Scale9Sprite::create());
-    address->setPosition({640, 400});
-    address->setFontName("sans-serif");
+    AddModalShield(dialog);
+    Ticket(dialog, 273, 117, 734, 486);
+    Text(dialog, "加入双人厨房", 640, 544, 38, theme::Blue);
+    Text(dialog, "连接同一 Wi-Fi，输入房主大厅显示的 IPv4 地址", 640, 485, 23, theme::Slate);
+    Panel(dialog, 372, 374, 536, 76, theme::Mist);
+    auto* address = cocos2d::ui::EditBox::create(Size(500, 56), cocos2d::ui::Scale9Sprite::create());
+    address->setPosition({640, 412});
+    address->setFontName("Arial");
     address->setFontSize(29);
-    address->setFontColor(Color3B(63, 47, 38));
-    address->setPlaceHolder("例如：192.168.1.20");
+    address->setFontColor(theme::Ink);
+    address->setPlaceHolder("192.168.1.20");
     address->setPlaceholderFontSize(25);
-    address->setMaxLength(45);
-    address->setInputMode(cocos2d::ui::EditBox::InputMode::PHONE_NUMBER);
-    address->setText(UserDefault::getInstance()->getStringForKey("lan_last_host").c_str());
-    dialog->addChild(address, 25);
-    Label* feedback = Text(dialog, "", 640, 321, 20, Color3B(188, 68, 53));
-    const std::string token = UserDefault::getInstance()->getStringForKey("lan_reconnect_token");
-    Button* reconnect = Button::Create("使用保存的令牌恢复", {365, 242}, {280, 62}, [address, feedback] {
+    address->setMaxLength(15);
+    address->setInputMode(cocos2d::ui::EditBox::InputMode::SINGLE_LINE);
+    auto* prefs = UserDefault::getInstance();
+    address->setText(prefs->getStringForKey("lan_last_host").c_str());
+    dialog->addChild(address, 10);
+    auto* feedback = Text(dialog, "", 640, 341, 20, theme::Red);
+    // 只有 join_ok 通过快照校验后才保存新 IP 与令牌，输错地址不会覆盖原席位。
+    const auto connect = [address, feedback](bool restore) {
         const std::string ip = address->getText();
         if (!IsValidIpv4(ip)) {
-            feedback->setString("请输入有效的 IPv4 地址");
+            feedback->setString("请填四段数字，用英文句点隔开，不含端口");
             return;
         }
-        feedback->setString("正在尝试恢复...");
-        UserDefault::getInstance()->setStringForKey("lan_last_host", ip);
-        Director::getInstance()->replaceScene(KitchenScene::Create(LevelId::SunnyKitchen, true, ip, true));
-    }, Color3B(61, 132, 112));
-    dialog->addChild(reconnect, 25);
-    if (token.empty()) reconnect->setVisible(false);
-    Button* join = Button::Create("作为新伙伴加入", {675, 242}, {240, 62}, [address, feedback] {
-        const std::string ip = address->getText();
-        if (!IsValidIpv4(ip)) {
-            feedback->setString("请输入有效的 IPv4 地址，不能包含域名或端口");
-            return;
-        }
-        feedback->setString("正在连接...");
-        UserDefault::getInstance()->setStringForKey("lan_last_host", ip);
-        UserDefault::getInstance()->setStringForKey("lan_reconnect_token", "");
-        Director::getInstance()->replaceScene(KitchenScene::Create(LevelId::SunnyKitchen, true, ip, false));
-    }, Color3B(75, 107, 149));
-    dialog->addChild(join, 25);
-    Button* close = Button::Create("返回", {555, 160}, {170, 48}, [dialog] { dialog->removeFromParent(); },
-                                    Color3B(124, 113, 99));
-    dialog->addChild(close, 25);
+        Director::getInstance()->replaceScene(KitchenScene::Create(LevelId::SunnyKitchen, true, ip, restore));
+    };
+    const bool saved = !prefs->getStringForKey("lan_reconnect_token").empty();
+    if (saved) {
+        dialog->addChild(Button::Create("恢复上次席位", {359, 240}, {270, 64},
+            [connect] { connect(true); }, theme::Lake));
+    }
+    dialog->addChild(Button::Create("作为新伙伴加入", {saved ? 651.f : 505.f, 240}, {270, 64},
+        [connect] { connect(false); }));
+    dialog->addChild(Button::Create("返回", {545, 149}, {190, 54},
+        [dialog] { dialog->removeFromParent(); }, theme::Slate));
 }
 
 void MainScene::ShowHelp() {
-    Node* help = Node::create();
+    auto* help = Node::create();
     addChild(help, 20);
-    AddModalShield(help, Color4B(30, 24, 20, 190));
-    Panel(help, 148, 85, 984, 565, Color4F(1.0F, 0.98F, 0.93F, 1));
-    Text(help, "营业指南", 640, 601, 38);
-    Text(help,
-         "操作：左下摇杆移动，右下按钮与最近的可达工位交互。每人最多持有一件物品。\n\n"
-         "暖心番茄汤 100 分：番茄 → 切配 → 加热 → 放入餐盘 → 出餐\n"
-         "香煎鸡排 140 分：鸡肉 → 切配 → 加热 → 放入餐盘 → 出餐\n"
-         "田园双蔬 200 分：番茄与洋葱分别切配、加热，再放入同一餐盘\n\n"
-         "切菜约 2.5 秒，加热约 4 秒；成品继续留在炉灶会烧焦。\n"
-         "订单可同时存在并分别倒计时；同菜订单优先结算剩余时间最少的一张。\n"
-         "错单、焦菜、超时订单均不得分，回收桶可清理手中物品。\n\n"
-         "联机：同一 Wi-Fi，一人创建房间，另一人输入房主 IPv4；双方准备后房主开始。\n"
-         "断线后角色停止移动。点击恢复会话，输入原房主 IP 可恢复席位。",
-         200, 417, 23, Color3B(82, 65, 52), TextHAlignment::LEFT)->setLineHeight(33);
-    Button* close = Button::Create("明白了", {535, 106}, {210, 54}, [help] { help->removeFromParent(); },
-                                   Color3B(177, 95, 60));
-    help->addChild(close, 25);
+    AddModalShield(help);
+    Ticket(help, 115, 37, 1050, 646);
+    Text(help, "第一单怎么做？", 640, 633, 38, theme::Blue);
+    const Art steps[]{Art::PorkChop, Art::Board, Art::Stove, Art::Assembly, Art::Bell};
+    const char* captions[]{"取大排", "切配 2.5 秒", "加热 4 秒", "合并餐盘", "交付红烧大排"};
+    for (int i = 0; i < 5; ++i) {
+        const float x = 240.f + i * 200;
+        Icon(help, steps[i], x, 555, 76);
+        Text(help, captions[i], x, 497, 22);
+        if (i < 4) Text(help, ">", x + 100, 553, 31, theme::Orange);
+    }
+    Text(help, "点工位自动走近，亮框后再点一次。也可用摇杆移动，点右下按钮取放。", 640, 450, 22);
+    Text(help, "切好和煮熟后都要取出。下锅满 8 秒烧焦，焦菜送回收桶。", 640, 414, 22);
+    Text(help, "先把熟食放在装盘台，再拿空盘合并。双拼多 20 秒，放回原盘再加另一份熟食。", 640, 378, 22, theme::Blue);
+    // 帮助页与订单共用配方对象。只在此处把所需食材转换成适合手机的短行。
+    const auto& recipes = RecipeBook::All();
+    const float width = 984.f / recipes.size();
+    for (size_t i = 0; i < recipes.size(); ++i) {
+        const auto& recipe = recipes[i];
+        const float x = 148.f + (i + 0.5f) * width;
+        Panel(help, x - width / 2 + 5, 191, width - 10, 153, theme::Mist);
+        Icon(help, RecipeIcon(recipe.id), x, 306, 70);
+        Text(help, recipe.name, x - 33, 253, 23, theme::Ink)->enableBold();
+        Text(help, std::to_string(recipe.points) + " 分", x + 60, 253, 18, theme::Blue);
+        std::string ingredients;
+        for (const auto& food : recipe.required_foods) {
+            if (!ingredients.empty()) ingredients += " + ";
+            ingredients += IngredientName(food.ingredient);
+        }
+        Text(help, ingredients, x, 218, 20, theme::Slate);
+    }
+    Text(help, "WASD / 方向键移动    空格交互    P 暂停或继续    F11 全屏", 640, 157, 20, theme::Slate);
+    help->addChild(Button::Create("明白了", {519, 67}, {242, 60},
+        [help] { help->removeFromParent(); }, theme::Orange));
 }
 
 }  // namespace kitchen::ui
