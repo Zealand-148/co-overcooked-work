@@ -2,8 +2,10 @@
 // 运行需要可用的 OpenGL 环境。截图和测试日志保存到测试程序旁的 Save 目录。
 #include "AppDelegate.h"
 #include "ui/KitchenScene.h"
+#include "ui/GameAudio.h"
 
 #include <chrono>
+#include <cstdlib>
 #include <thread>
 #include <fstream>
 #include <stdexcept>
@@ -49,7 +51,9 @@ void KeyTap(Key key) {
 void Tap(float x, float y) {
     auto* view = Director::getInstance()->getOpenGLView();
     intptr_t id = 9;
-    y = 720 - y;
+    const auto viewport = view->getViewPortRect();
+    x = viewport.origin.x + x * view->getScaleX();
+    y = viewport.origin.y + (720 - y) * view->getScaleY();
     view->handleTouchesBegin(1, &id, &x, &y);
     view->handleTouchesEnd(1, &id, &x, &y);
     Frame();
@@ -65,6 +69,89 @@ void Picture(const std::string& filename) {
         Frame(0.f);
     }
     if (*done != 1) throw std::runtime_error("Could not save " + filename);
+}
+
+void TypeAddress(const std::string& ip) {
+    Press(Key::KEY_LEFT_CTRL, true);
+    KeyTap(Key::KEY_A);
+    Press(Key::KEY_LEFT_CTRL, false);
+    for (char c : ip) {
+        KeyTap(c == '.' ? Key::KEY_PERIOD : static_cast<Key>(static_cast<int>(Key::KEY_0) + c - '0'));
+    }
+}
+
+void CheckJoinField(bool fullscreen) {
+    auto* view = static_cast<GLViewImpl*>(Director::getInstance()->getOpenGLView());
+    Tap(640, 412);
+    glfwPollEvents();
+    Frame();
+    // 原生 Win32 EDIT 曾抢走主窗口焦点，在 GLFW 全屏下引起自动最小化。
+    const HWND window = view->getWin32Window();
+    if (FindWindowExW(window, nullptr, L"EDIT", nullptr) || IsIconic(window) ||
+        view->isFullscreen() != fullscreen)
+        throw std::runtime_error("Join field created a focus-stealing child or lost fullscreen");
+    TypeAddress("127.0.0.2");
+    KeyTap(Key::KEY_BACKSPACE);
+    KeyTap(Key::KEY_1);
+    KeyTap(Key::KEY_LEFT_ARROW);
+    KeyTap(Key::KEY_DELETE);
+    KeyTap(Key::KEY_1);
+    Expect("127.0.0.1");
+    KeyTap(Key::KEY_ENTER);
+    KeyTap(Key::KEY_8);
+    Expect("127.0.0.1");
+}
+
+// 显式启用才切换显示模式和使用联机端口。用本机房主验证完整的加入流程。
+void CheckFullscreenJoin() {
+    using namespace kitchen;
+    RoomController room(LevelId::SunnyKitchen, true);
+    LanTransport host;
+    if (!host.StartHost(kDefaultPort,
+            [&](const std::string& name, const std::string& token) { return room.Join(name, token); },
+            [&](int id, const Command& cmd) {
+                auto result = room.Apply(id, cmd);
+                return Json{{"protocol", kProtocolVersion}, {"type", "ack"}, {"sequence", cmd.sequence},
+                            {"accepted", result.accepted}, {"message", result.message}};
+            },
+            [&](int id) { room.MarkConnected(id, false); },
+            [&] { return room.SnapshotMessage(); }, [](const std::string&) {}))
+        throw std::runtime_error("Test requires a free TCP 47077");
+    auto* prefs = UserDefault::getInstance();
+    const auto savedHost = prefs->getStringForKey("lan_last_host");
+    const auto savedToken = prefs->getStringForKey("lan_reconnect_token");
+    KeyTap(Key::KEY_F11);
+    glfwPollEvents();
+    Frame();
+    Tap(833, 92);
+    Expect("加入双人厨房");
+    CheckJoinField(true);
+    Tap(640, 412);
+    TypeAddress("127.0.0.1");
+    Picture("join-fullscreen.png");
+    Tap(savedToken.empty() ? 640.f : 779.f, 270);
+    for (int wait = 0; wait < 200 && !room.Snapshot().players[1].connected; ++wait) {
+        Frame();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    for (int wait = 0; wait < 100 && !HasText(Director::getInstance()->getRunningScene(), "准备"); ++wait) {
+        Frame();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    prefs->setStringForKey("lan_last_host", savedHost);
+    prefs->setStringForKey("lan_reconnect_token", savedToken);
+    prefs->flush();
+    Expect("学苑食堂  ·  双人备餐");
+    Expect("准备");
+    auto* view = static_cast<GLViewImpl*>(Director::getInstance()->getOpenGLView());
+    if (!room.Snapshot().players[1].connected || !view->isFullscreen() || IsIconic(view->getWin32Window()))
+        throw std::runtime_error("Partner failed to enter the lobby in fullscreen");
+    Tap(640, 200);
+    KeyTap(Key::KEY_F11);
+    glfwPollEvents();
+    Frame();
+    Expect("单人开始");
+    host.Stop();
 }
 
 void Go(float x, float y, const std::string& caption) {
@@ -105,7 +192,7 @@ void Plate(float table_x) {
 // 已成盘的单食材菜品可以留在台面，再加一份青菜完成任务菜。
 void AddGreens(float table_x, float board_x, float stove_x) {
     Tap(table_x, 171);
-    Cook(402, 536, "取青菜", board_x, stove_x);
+    Cook(361, 536, "取青菜", board_x, stove_x);
     Use(table_x, 171, "合并装盘");
 }
 
@@ -124,17 +211,31 @@ int RunSceneTests(AppDelegate& app) {
         Picture("menu.png");
         Tap(833, 92);
         Expect("加入双人厨房");
+        CheckJoinField(false);
+        Tap(640, 412);
+        TypeAddress("192.168.1.20");
+        Picture("join.png");
+        log << "PASS windowed inline IPv4 editing, focus, navigation and delete" << std::endl;
         if (!kitchen::ui::IsValidIpv4("192.168.0.7") || kitchen::ui::IsValidIpv4("1.2.3.256") ||
             kitchen::ui::IsValidIpv4("1.2.3.4:47077") || kitchen::ui::IsValidIpv4("127.001.0.1"))
             throw std::runtime_error("IPv4 validation failed");
         Tap(640, 174);
         Expect("单人开始");
+        if (std::getenv("STOVE_TEST_FULLSCREEN")) {
+            CheckFullscreenJoin();
+            log << "PASS F11, inline IPv4, TCP join, lobby, back and windowed mode" << std::endl;
+        }
         Tap(1100, 92);
         Expect("第一单怎么做？");
         Expect("红烧大排");
         Expect("油泼面");
         Expect("南昌炒面");
         Expect("校友套餐");
+        const bool music = kitchen::ui::GameAudio::MusicEnabled();
+        KeyTap(Key::KEY_M);
+        Expect(music ? "音乐：关" : "音乐：开");
+        Tap(369, 92);
+        Expect(music ? "音乐：开" : "音乐：关");
         Picture("help.png");
         Tap(640, 93);
         Tap(855, 321);
@@ -144,15 +245,15 @@ int RunSceneTests(AppDelegate& app) {
         Expect("图书馆夜读");
         Picture("island.png");
         Go(579, 171, "放下");
-        Go(989, 470, "出餐");
-        Tap(989, 470);
+        Go(1009, 413, "出餐");
+        Tap(1009, 413);
         Expect("先把完成的菜品放到餐盘再交付");
         log << "PASS menu, modal, island level" << std::endl;
 
-        Cook(271, 171, "取面坯", 603, 833);
+        Cook(452, 545, "取面坯", 603, 833);
         Plate(579);
         AddGreens(579, 603, 833);
-        Use(989, 470, "出餐");
+        Use(1009, 413, "出餐");
         Expect("任务完成");
         Expect("230 / 500");
         Picture("night.png");
@@ -160,13 +261,19 @@ int RunSceneTests(AppDelegate& app) {
 
         KeyTap(Key::KEY_P);
         Expect("营业暂停");
+        KeyTap(Key::KEY_M);
+        Expect(music ? "音乐：关" : "音乐：开");
+        Tap(870, 200);
+        Expect(music ? "音乐：开" : "音乐：关");
+        Picture("pause.png");
+        log << "PASS M and both music switches stay synchronized" << std::endl;
         KeyTap(Key::KEY_P);
         Expect("暂停");
-        Tap(1190, 666);
+        Tap(1190, 685);
         Expect("营业暂停");
         Tap(780, 306);
         Expect("3:30");
-        Tap(1190, 666);
+        Tap(1190, 685);
         Tap(640, 200);
         Expect("单人开始");
         log << "PASS keyboard pause, resume, restart, menu" << std::endl;
@@ -179,7 +286,7 @@ int RunSceneTests(AppDelegate& app) {
         auto* scene = Director::getInstance()->getRunningScene();
         if (!dynamic_cast<kitchen::ui::KitchenScene*>(scene)) throw std::runtime_error("No KitchenScene");
         Press(Key::KEY_A, true);
-        for (int i = 0; i < 40; ++i) Frame(1.f / 30);
+        for (int i = 0; i < 37; ++i) Frame(1.f / 30);
         Press(Key::KEY_A, false);
         auto* view = Director::getInstance()->getOpenGLView();
         intptr_t id = 1;
@@ -208,27 +315,27 @@ int RunSceneTests(AppDelegate& app) {
         Expect("取出");
         Picture("stove.png");
         Tap(821, 536);
-        Go(640, 171, "放下");
-        Tap(640, 171);
+        Go(583, 166, "放下");
+        Tap(583, 166);
         Go(402, 171, "取餐盘");
         Tap(402, 171);
-        Go(640, 171, "合并装盘");
-        Tap(640, 171);
+        Go(583, 166, "合并装盘");
+        Tap(583, 166);
         Go(837, 171, "出餐");
         Tap(837, 171);
         Expect("100 / 400");
         Picture("served.png");
         log << "PASS tap route, processing, assembly, delivery" << std::endl;
         Cook(271, 536, "取大排", 640, 821);
-        Plate(640);
-        AddGreens(640, 640, 821);
+        Plate(583);
+        AddGreens(583, 640, 821);
         Use(837, 171, "出餐");
         Expect("任务完成");
         Expect("350 / 400");
         Picture("mission.png");
         log << "PASS Siping alumni, 100 + 200 + 50" << std::endl;
         Cook(271, 536, "取大排", 640, 821);
-        Plate(640);
+        Plate(583);
         Use(837, 171, "出餐");
         Expect("450 / 400");
         // 以游戏允许的最大增量推进，仍通过房间的固定步长逻辑结算。
@@ -241,6 +348,44 @@ int RunSceneTests(AppDelegate& app) {
         Expect("0 / 400");
         Expect("待交付");
         log << "PASS finish, replay" << std::endl;
+
+        // 新手拿错原料可按 E 退回。放下后换另一件，交换时两格都必须保留。
+        Use(271, 545, "取大排");
+        Expect("放回原箱");
+        KeyTap(Key::KEY_E);
+        Expect("空手");
+        KeyTap(Key::KEY_E);
+        Use(550, 356, "暂存");
+        Expect("取回");
+        Use(361, 545, "取青菜");
+        Use(550, 356, "交换");
+        Expect("大排 · 未切");
+        Press(Key::KEY_SHIFT, true);
+        Press(Key::KEY_A, true);
+        for (int i = 0; i < 12; ++i) Frame(1.f / 30);
+        Press(Key::KEY_A, false);
+        Press(Key::KEY_SHIFT, false);
+        Frame(1.f / 30);
+        Picture("handoff.png");
+        Use(271, 545, "放回原箱");
+        Use(550, 356, "取回");
+        Expect("青菜 · 未切");
+        log << "PASS E, return, central counter, swap and Shift" << std::endl;
+
+        // 备菜时直接去拿空盘，等火候到了再从锅中盛菜。
+        Use(361, 545, "放回原箱");
+        Use(271, 545, "取大排");
+        Use(632, 545, "切配");
+        for (int i = 0; i < 80; ++i) Frame(1.f / 30);
+        Tap(632, 545);
+        Use(812, 545, "加热");
+        Use(763, 166, "取餐盘");
+        Go(812, 545, "直接装盘");
+        Tap(812, 545);
+        Expect("红烧大排");
+        Use(853, 166, "出餐");
+        Expect("100 / 400");
+        log << "PASS collect hot pork with a plate and serve" << std::endl;
         Director::getInstance()->end();
         Frame();
         return 0;

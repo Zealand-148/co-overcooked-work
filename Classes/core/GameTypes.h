@@ -12,12 +12,14 @@
 namespace kitchen {
 
 // 规则层用世界坐标和秒描述运动，不依赖 Cocos 屏幕尺寸。
-// v2 替换了原有食材、菜谱的含义，新增任务状态，旧客户端不能按相同编号解释新包。
-constexpr int kProtocolVersion = 2;
+// v3 更换工位布局，增加朝向与冲刺体力。旧客户端无法正确预测交互目标。
+constexpr int kProtocolVersion = 3;
 constexpr uint16_t kDefaultPort = 47077;
 constexpr float kFixedStep = 1.0F / 30.0F;
 constexpr float kPlayerRadius = 18.0F;
-constexpr float kPlayerSpeed = 175.0F;
+constexpr float kPlayerSpeed = 225.0F;
+constexpr float kSprintMultiplier = 1.65F;
+constexpr float kStaminaSeconds = 2.4F;
 // 玩家中心到矩形工位边缘的最大交互距离，包含玩家半径。
 constexpr float kInteractRange = 42.0F;
 constexpr float kCutSeconds = 2.5F;
@@ -71,7 +73,10 @@ enum class StationType {
     Assembly,
     Serving,
     Trash,
+    Staging,
 };
+// 与厨师图集的列顺序一致。位移归零时保留上一次的朝向。
+enum class Facing { Down, Right, Up, Left };
 enum class Ingredient { PorkChop, Greens, Dough };
 enum class HeatState { Raw, Cooked, Burnt };
 enum class ItemKind { Food, Plate };
@@ -116,6 +121,10 @@ struct Player {
     std::string name;
     Vec2 position;
     Vec2 direction;
+    Facing facing{Facing::Down};
+    float stamina{kStaminaSeconds};
+    bool sprint_requested{false};
+    bool exhausted{false};
     std::optional<Item> held_item;
     bool connected{true};
     bool ready{false};
@@ -126,7 +135,7 @@ struct Station {
     int id{0};
     StationType type{StationType::Assembly};
     Vec2 center;
-    Vec2 half_size{34.0F, 30.0F};
+    Vec2 half_size{55.0F, 44.0F};
     std::optional<Item> item;
     float elapsed{0.0F};
 

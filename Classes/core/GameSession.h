@@ -30,7 +30,7 @@ public:
     ActionResult SetReady(int player_id, bool ready);
     ActionResult StartGame(int requesting_player_id);
     ActionResult SetPaused(int requesting_player_id, bool paused);
-    ActionResult SetDirection(int player_id, float x, float y);
+    ActionResult SetDirection(int player_id, float x, float y, bool sprint = false);
     void SetConnected(int player_id, bool connected);
     ActionResult Interact(int player_id);
     // 唯一推进游戏时间的入口，调用方正常按 kFixedStep 驱动。

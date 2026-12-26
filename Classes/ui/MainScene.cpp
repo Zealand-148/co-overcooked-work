@@ -3,7 +3,9 @@
 #include "ui/KitchenScene.h"
 #include "core/Recipe.h"
 #include "ui/GameAudio.h"
+#if (CC_TARGET_PLATFORM != CC_PLATFORM_WIN32)
 #include "ui/UIEditBox/UIEditBox.h"
+#endif
 
 USING_NS_CC;
 
@@ -42,12 +44,15 @@ void MainScene::BuildMenu() {
     for (int x = 41; x < 520; x += 16) {
         rule->drawSolidRect({static_cast<float>(x), 137}, {x + 9.f, 139}, Color4F(0.36F, 0.44F, 0.45F, 1));
     }
-    // 采用学校标识原有蓝色并保持比例，标识本身不做裁切或拉伸。
-    auto* seal = Sprite::create("tongji.png");
-    SmoothIcon(seal);
-    seal->setPosition({106, 633});
-    seal->setScale(105.f / seal->getContentSize().width);
-    ticket->addChild(seal);
+    // 课程演示版的双人标记复用对局里的两名厨师。
+    for (int seat : {1, 0}) {
+        auto* chef = Sprite::create("chefs.png", cocos2d::Rect(0, seat * 512.f, 256, 256));
+        SmoothIcon(chef);
+        chef->setPosition({seat ? 137.f : 85.f, seat ? 640.f : 629.f});
+        chef->setRotation(seat ? 9.f : -7.f);
+        chef->setScale((seat ? 101.f : 118.f) / 256.f);
+        ticket->addChild(chef);
+    }
     Text(ticket, "灶台小队", 333, 654, 59, theme::Ink)->enableBold();
     Text(ticket, "同 济 大 学    ·    校 园 食 堂", 333, 595, 20, theme::Blue);
     Text(ticket, "选择校区", 42, 523, 24, theme::Ink, TextHAlignment::LEFT)->enableBold();
@@ -79,13 +84,6 @@ void MainScene::BuildMenu() {
         {40, 55}, {230, 57}, [this] { ShowJoinDialog(); }, theme::Ink));
     ticket->addChild(Button::Create("玩法与菜谱", {290, 55}, {230, 57}, [this] { ShowHelp(); }, theme::Ink));
     Text(ticket, "双人模式需连接同一局域网", 280, 23, 16, theme::Slate);
-    // 背景音乐开关放在左侧版画右上角，避开餐券的文字和按钮。
-    music_button_ = Button::Create(GameAudio::MusicEnabled() ? "音乐：开" : "音乐：关",
-        {630, 660}, {150, 42}, [this] {
-            GameAudio::ToggleMusic();
-            music_button_->SetText(GameAudio::MusicEnabled() ? "音乐：开" : "音乐：关");
-        }, theme::Ink);
-    addChild(music_button_, 10);
 }
 
 void MainScene::SelectLevel(LevelId level) {
@@ -114,9 +112,11 @@ void MainScene::ShowJoinDialog() {
     Ticket(dialog, 273, 117, 734, 486);
     Text(dialog, "加入双人厨房", 640, 544, 38, theme::Blue);
     Text(dialog, "连接同一 Wi-Fi，输入房主大厅显示的 IPv4 地址", 640, 485, 23, theme::Slate);
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
+    auto* address = HostAddressField::create();
+#else
     Panel(dialog, 372, 374, 536, 76, theme::Mist);
     auto* address = cocos2d::ui::EditBox::create(Size(500, 56), cocos2d::ui::Scale9Sprite::create());
-    address->setPosition({640, 412});
     address->setFontName("Arial");
     address->setFontSize(29);
     address->setFontColor(theme::Ink);
@@ -124,6 +124,8 @@ void MainScene::ShowJoinDialog() {
     address->setPlaceholderFontSize(25);
     address->setMaxLength(15);
     address->setInputMode(cocos2d::ui::EditBox::InputMode::SINGLE_LINE);
+#endif
+    address->setPosition({640, 412});
     auto* prefs = UserDefault::getInstance();
     address->setText(prefs->getStringForKey("lan_last_host").c_str());
     dialog->addChild(address, 10);
@@ -162,9 +164,9 @@ void MainScene::ShowHelp() {
         Text(help, captions[i], x, 497, 22);
         if (i < 4) Text(help, ">", x + 100, 553, 31, theme::Orange);
     }
-    Text(help, "点工位自动走近，亮框后再点一次。也可用摇杆移动，点右下按钮取放。", 640, 450, 22);
-    Text(help, "切好和煮熟后都要取出。下锅满 8 秒烧焦，焦菜送回收桶。", 640, 414, 22);
-    Text(help, "先把熟食放在装盘台，再拿空盘合并。双拼多 20 秒，放回原盘再加另一份熟食。", 640, 378, 22, theme::Blue);
+    Text(help, "点工位走近，再点取放。拿错可退回原箱，备料台可暂存、交换或交给搭档。", 640, 450, 22);
+    Text(help, "切好再下锅，满 4 秒可端盘到炉灶直接装盘。满 8 秒烧焦，焦菜送回收桶。", 640, 414, 22);
+    Text(help, "也可在装盘台合并空盘和熟食。双拼多 20 秒，放回原盘再加另一份熟食。", 640, 378, 22, theme::Blue);
     // 帮助页与订单共用配方对象。只在此处把所需食材转换成适合手机的短行。
     const auto& recipes = RecipeBook::All();
     const float width = 984.f / recipes.size();
@@ -182,7 +184,8 @@ void MainScene::ShowHelp() {
         }
         Text(help, ingredients, x, 218, 20, theme::Slate);
     }
-    Text(help, "WASD / 方向键移动    空格交互    P 暂停或继续    F11 全屏", 640, 157, 20, theme::Slate);
+    Text(help, "WASD / 方向键移动    Shift 冲刺    E / 空格取放    P 暂停或继续    F11 全屏    M 音乐", 640, 157, 20, theme::Slate);
+    AddMusicSwitch(help, {260, 67}, {220, 52});
     help->addChild(Button::Create("明白了", {519, 67}, {242, 60},
         [help] { help->removeFromParent(); }, theme::Orange));
 }

@@ -62,6 +62,34 @@ private:
     Color fill_{};
 };
 
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
+// Windows 全屏时避免原生 EDIT 子窗口抢走 GLFW 主窗口焦点。
+class HostAddressField final : public cocos2d::Node {
+public:
+    CREATE_FUNC(HostAddressField);
+    bool init() override;
+    void setText(const std::string& value);
+    const std::string& getText() const { return value_; }
+
+private:
+    using Key = cocos2d::EventKeyboard::KeyCode;
+    void OnKey(Key key);
+    void Refresh();
+    std::string value_;
+    size_t cursor_{};
+    float advance_{};
+    bool focused_{};
+    bool selected_{};
+    bool ctrl_{};
+    cocos2d::Label* text_{};
+    cocos2d::Label* hint_{};
+    cocos2d::DrawNode* border_{};
+    cocos2d::DrawNode* selection_{};
+    cocos2d::DrawNode* caret_{};
+};
+#endif
+
+void AddMusicSwitch(cocos2d::Node* parent, const Vec2& position, const cocos2d::Size& size);
 void AddModalShield(cocos2d::Node* parent);
 std::string DescribeItem(const Item* item);
 bool IsValidIpv4(const std::string& host);
