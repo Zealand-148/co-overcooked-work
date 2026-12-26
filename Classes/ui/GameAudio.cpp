@@ -11,26 +11,26 @@ USING_NS_CC;
 namespace kitchen::ui {
 namespace {
 
-constexpr const char* kUiClick = "audio/ui_click.wav";
-constexpr const char* kPickup = "audio/pickup.wav";
-constexpr const char* kPlace = "audio/place.wav";
-constexpr const char* kPlate = "audio/plate.wav";
-constexpr const char* kChop = "audio/chop.wav";
-constexpr const char* kChopLoop = "audio/chop_loop.wav";
-constexpr const char* kChopDone = "audio/chop_done.wav";
-constexpr const char* kSizzleStart = "audio/sizzle_start.wav";
-constexpr const char* kSizzleLoop = "audio/sizzle_loop.wav";
-constexpr const char* kCookDone = "audio/cook_done.wav";
-constexpr const char* kBurn = "audio/burn.wav";
-constexpr const char* kServe = "audio/serve.wav";
-constexpr const char* kMission = "audio/mission.wav";
-constexpr const char* kTrash = "audio/trash.wav";
-constexpr const char* kError = "audio/error.wav";
-constexpr const char* kPause = "audio/pause.wav";
-constexpr const char* kResume = "audio/resume.wav";
-constexpr const char* kStart = "audio/start.wav";
-constexpr const char* kFinish = "audio/finish.wav";
-constexpr const char* kTimeout = "audio/timeout.wav";
+constexpr const char* kUiClick = "audio/ui_click.ogg";
+constexpr const char* kPickup = "audio/pickup.ogg";
+constexpr const char* kPlace = "audio/place.ogg";
+constexpr const char* kPlate = "audio/plate.ogg";
+constexpr const char* kChop = "audio/chop.ogg";
+constexpr const char* kChopLoop = "audio/chop_loop.ogg";
+constexpr const char* kChopDone = "audio/chop_done.ogg";
+constexpr const char* kSizzleStart = "audio/sizzle_start.ogg";
+constexpr const char* kSizzleLoop = "audio/sizzle_loop.ogg";
+constexpr const char* kCookDone = "audio/cook_done.ogg";
+constexpr const char* kBurn = "audio/burn.ogg";
+constexpr const char* kServe = "audio/serve.ogg";
+constexpr const char* kMission = "audio/mission.ogg";
+constexpr const char* kTrash = "audio/trash.ogg";
+constexpr const char* kError = "audio/error.ogg";
+constexpr const char* kPause = "audio/pause.ogg";
+constexpr const char* kResume = "audio/resume.ogg";
+constexpr const char* kStart = "audio/start.ogg";
+constexpr const char* kFinish = "audio/finish.ogg";
+constexpr const char* kTimeout = "audio/timeout.ogg";
 
 bool initialized_ = false;
 bool audio_ok_ = false;

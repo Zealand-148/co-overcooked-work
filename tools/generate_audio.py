@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the short, hand-tuned WAV effects used by GameAudio.
+"""Generate the short, hand-tuned OGG effects used by GameAudio.
 
 Run from the project root:
 
@@ -7,11 +7,13 @@ Run from the project root:
 
 The sounds are deliberately small and mono: a paper/wood/ceramic palette that
 matches the halftone canteen visuals. No external sample library is required.
+The script writes temporary WAV data and encodes OGG Vorbis with ffmpeg.
 """
 
 from __future__ import annotations
 
 import math
+import subprocess
 import wave
 from pathlib import Path
 
@@ -89,11 +91,22 @@ def write(name: str, samples: np.ndarray) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     samples = np.clip(samples, -0.95, 0.95)
     pcm = (samples * 32767.0).astype("<i2")
-    with wave.open(str(OUT / name), "wb") as wav:
+    stem = Path(name).stem
+    wav_path = OUT / f"{stem}.wav"
+    ogg_path = OUT / f"{stem}.ogg"
+    with wave.open(str(wav_path), "wb") as wav:
         wav.setnchannels(1)
         wav.setsampwidth(2)
         wav.setframerate(SR)
         wav.writeframes(pcm.tobytes())
+    # Cocos2d-x 4.0 的 Windows AudioEngine 只解码 ogg/mp3；WAV 仅作为中间文件。
+    # 本机 ffmpeg 的 Vorbis 编码器要求双声道，所以把单声道复制成左右声道。
+    subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-i", str(wav_path),
+         "-ac", "2", "-c:a", "vorbis", "-strict", "-2", str(ogg_path)],
+        check=True,
+    )
+    wav_path.unlink(missing_ok=True)
 
 
 def make_ui_click() -> None:
@@ -256,6 +269,9 @@ def make_timeout() -> None:
 
 
 def main() -> None:
+    OUT.mkdir(parents=True, exist_ok=True)
+    for old in list(OUT.glob("*.wav")) + list(OUT.glob("*.ogg")):
+        old.unlink()
     make_ui_click()
     make_pickup()
     make_place()
@@ -276,7 +292,7 @@ def main() -> None:
     make_start()
     make_finish()
     make_timeout()
-    print(f"Wrote {len(list(OUT.glob('*.wav')))} audio files to {OUT}")
+    print(f"Wrote {len(list(OUT.glob('*.ogg')))} audio files to {OUT}")
 
 
 if __name__ == "__main__":
