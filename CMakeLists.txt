@@ -55,6 +55,13 @@ elseif(WIN32)
             target_precompile_headers(cocos2d PRIVATE "${COCOS2DX_ROOT_PATH}/cocos/precheader.h")
         endif()
     endif()
+    # 部分本地化 MSVC 的 /showIncludes 前缀无法被 Ninja 识别，会漏编共享头的使用者。
+    # 游戏层体量很小，显式依赖其头文件，防止混用不同布局的会话和场景对象。
+    if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
+        file(GLOB_RECURSE GAME_HEADERS "${CMAKE_CURRENT_SOURCE_DIR}/Classes/*.h")
+        set_source_files_properties(${GAME_SOURCES} proj.win32/main.cpp tests/SceneTests.cpp
+                                    PROPERTIES OBJECT_DEPENDS "${GAME_HEADERS}")
+    endif()
     add_executable(StoveSquad WIN32 proj.win32/main.cpp ${GAME_SOURCES})
     target_link_libraries(StoveSquad imm32 iphlpapi ws2_32)
     # 可选的场景验收构建运行在隐藏的独立窗口，不把测试入口带入正常发行包。
