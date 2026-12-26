@@ -268,6 +268,77 @@ def make_timeout() -> None:
     ), 0.02))
 
 
+def marimba(freq: float, amp: float) -> np.ndarray:
+    return mix(
+        sine(freq, 0.55, 0.16, amp, attack=0.003),
+        sine(freq * 2.0, 0.30, 0.07, amp * 0.35, attack=0.002),
+        noise(0.025, 0.008, amp * 0.18, lowpass=2),
+    )
+
+
+def pad_note(freq: float, amp: float = 0.035) -> np.ndarray:
+    return sine(freq, 2.7, 2.8, amp, attack=0.35)
+
+
+def bass_note(freq: float, amp: float = 0.10) -> np.ndarray:
+    return sine(freq, 0.9, 0.5, amp, attack=0.01)
+
+
+def shaker(amp: float = 0.025) -> np.ndarray:
+    return noise(0.06, 0.02, amp, lowpass=1)
+
+
+def woodblock(amp: float = 0.05) -> np.ndarray:
+    return mix(
+        sine(880.0, 0.06, 0.018, amp),
+        noise(0.02, 0.008, amp * 0.5, lowpass=2),
+    )
+
+
+def make_bgm() -> None:
+    """A warm 8-bar canteen loop: marimba melody, soft pad, light shaker."""
+    beat = 0.6  # 100 BPM
+    bar = beat * 4.0
+    bars = 8
+    out = np.zeros(int(SR * bar * bars), dtype=np.float64)
+
+    chords = [
+        ((261.63, 329.63, 392.00), 130.81),  # C
+        ((220.00, 261.63, 329.63), 110.00),  # Am
+        ((174.61, 220.00, 261.63), 87.31),   # F
+        ((196.00, 246.94, 293.66), 98.00),   # G
+    ]
+    melodies = [
+        [(0, 659.25, 0.15), (1, 783.99, 0.13), (2, 659.25, 0.13), (3, 587.33, 0.11)],
+        [(0, 523.25, 0.14), (1, 659.25, 0.13), (2, 440.00, 0.12), (3, 523.25, 0.11)],
+        [(0, 698.46, 0.14), (1, 880.00, 0.13), (2, 698.46, 0.12), (3, 659.25, 0.11)],
+        [(0, 587.33, 0.14), (1, 783.99, 0.13), (2, 493.88, 0.12), (3, 587.33, 0.11)],
+        [(0, 783.99, 0.14), (1, 659.25, 0.12), (2, 783.99, 0.13), (3, 1046.50, 0.10)],
+        [(0, 659.25, 0.13), (1, 523.25, 0.12), (2, 659.25, 0.13), (3, 440.00, 0.11)],
+        [(0, 880.00, 0.14), (1, 698.46, 0.12), (2, 880.00, 0.13), (3, 659.25, 0.11)],
+        [(0, 783.99, 0.14), (1, 587.33, 0.12), (2, 783.99, 0.13), (3, 987.77, 0.10)],
+    ]
+
+    for i in range(bars):
+        start = i * bar
+        notes, root = chords[i % len(chords)]
+        for freq in notes:
+            out = place(out, pad_note(freq), start)
+        out = place(out, bass_note(root), start)
+        out = place(out, bass_note(root), start + 2.0 * beat)
+        out = place(out, woodblock(), start)
+        out = place(out, woodblock(0.04), start + 2.0 * beat)
+        for b in (0.5, 1.5, 2.5, 3.5):
+            out = place(out, shaker(), start + b * beat)
+        for b, freq, amp in melodies[i]:
+            out = place(out, marimba(freq, amp), start + b * beat)
+
+    peak = float(np.max(np.abs(out)))
+    if peak > 0:
+        out = out / peak * 0.78
+    write("bgm_canteen.wav", fade_edges(out, 0.05))
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     for old in list(OUT.glob("*.wav")) + list(OUT.glob("*.ogg")):
@@ -292,6 +363,7 @@ def main() -> None:
     make_start()
     make_finish()
     make_timeout()
+    make_bgm()
     print(f"Wrote {len(list(OUT.glob('*.ogg')))} audio files to {OUT}")
 
 

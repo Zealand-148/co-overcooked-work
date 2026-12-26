@@ -21,6 +21,7 @@ private:
     LevelId selected_{LevelId::SunnyKitchen};
     cocos2d::Node* scenery_{nullptr};
     cocos2d::Label* note_{nullptr};
+    Button* music_button_{nullptr};
     std::array<Button*, 2> cards_{};
     std::array<cocos2d::Label*, 2> markers_{};
 };

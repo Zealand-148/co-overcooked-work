@@ -18,6 +18,13 @@ public:
     static void PlaySnapshotDelta(const GameSnapshot* before, const GameSnapshot& after);
     static void UpdateLoops(const GameSnapshot& snapshot);
     static void StopLoops();
+
+    // 背景音乐是本地偏好：默认开启，选择会写入 UserDefault，不进入协议。
+    static bool MusicEnabled();
+    static void SetMusicEnabled(bool enabled);
+    static void ToggleMusic();
+    static void PauseMusic();
+    static void ResumeMusic();
 };
 
 }  // namespace kitchen::ui

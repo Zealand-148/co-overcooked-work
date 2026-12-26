@@ -65,9 +65,11 @@ void AppDelegate::applicationDidEnterBackground() {
     if (auto* scene = dynamic_cast<kitchen::ui::KitchenScene*>(Director::getInstance()->getRunningScene())) {
         scene->PauseFromLifecycle();
     }
+    kitchen::ui::GameAudio::PauseMusic();
     Director::getInstance()->stopAnimation();
 }
 
 void AppDelegate::applicationWillEnterForeground() {
     Director::getInstance()->startAnimation();
+    kitchen::ui::GameAudio::ResumeMusic();
 }

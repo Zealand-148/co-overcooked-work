@@ -101,6 +101,7 @@ private:
     Button* lobby_ready_{};
     Button* action_button_{};
     Button* pause_button_{};
+    Button* music_button_{};
     Button* reconnect_button_{};
     cocos2d::DrawNode* stick_{};
     Vec2 direction_{Vec2::ZERO};

@@ -2,6 +2,7 @@
 
 #include "ui/KitchenScene.h"
 #include "core/Recipe.h"
+#include "ui/GameAudio.h"
 #include "ui/UIEditBox/UIEditBox.h"
 
 USING_NS_CC;
@@ -78,6 +79,13 @@ void MainScene::BuildMenu() {
         {40, 55}, {230, 57}, [this] { ShowJoinDialog(); }, theme::Ink));
     ticket->addChild(Button::Create("玩法与菜谱", {290, 55}, {230, 57}, [this] { ShowHelp(); }, theme::Ink));
     Text(ticket, "双人模式需连接同一局域网", 280, 23, 16, theme::Slate);
+    // 背景音乐开关放在左侧版画右上角，避开餐券的文字和按钮。
+    music_button_ = Button::Create(GameAudio::MusicEnabled() ? "音乐：开" : "音乐：关",
+        {630, 660}, {150, 42}, [this] {
+            GameAudio::ToggleMusic();
+            music_button_->SetText(GameAudio::MusicEnabled() ? "音乐：开" : "音乐：关");
+        }, theme::Ink);
+    addChild(music_button_, 10);
 }
 
 void MainScene::SelectLevel(LevelId level) {

@@ -220,6 +220,12 @@ void KitchenScene::BuildInterface() {
     board_.Attach(this);
     pause_button_ = Button::Create("暂停", {1127, 637}, {136, 62}, [this] { Send("pause", true); }, theme::Blue);
     addChild(pause_button_, 6);
+    music_button_ = Button::Create(GameAudio::MusicEnabled() ? "音乐：开" : "音乐：关",
+        {965, 637}, {150, 50}, [this] {
+            GameAudio::ToggleMusic();
+            music_button_->SetText(GameAudio::MusicEnabled() ? "音乐：开" : "音乐：关");
+        }, theme::Ink);
+    addChild(music_button_, 6);
 
     // 伙伴在首个快照到达前还不知道房主选择了哪张地图，先预留任务卡位置。
     mission_card_ = Node::create();

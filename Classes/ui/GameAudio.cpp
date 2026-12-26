@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "AudioEngine.h"
+#include "base/CCUserDefault.h"
 
 USING_NS_CC;
 
@@ -31,11 +32,14 @@ constexpr const char* kResume = "audio/resume.ogg";
 constexpr const char* kStart = "audio/start.ogg";
 constexpr const char* kFinish = "audio/finish.ogg";
 constexpr const char* kTimeout = "audio/timeout.ogg";
+constexpr const char* kBgm = "audio/bgm_canteen.ogg";
 
 bool initialized_ = false;
 bool audio_ok_ = false;
+bool music_enabled_ = true;
 int chop_loop_ = AudioEngine::INVALID_AUDIO_ID;
 int sizzle_loop_ = AudioEngine::INVALID_AUDIO_ID;
+int bgm_ = AudioEngine::INVALID_AUDIO_ID;
 
 void PlayOneShot(const char* path, float volume) {
     if (!audio_ok_) return;
@@ -46,6 +50,18 @@ void StopLoop(int& id) {
     if (id != AudioEngine::INVALID_AUDIO_ID) {
         AudioEngine::stop(id);
         id = AudioEngine::INVALID_AUDIO_ID;
+    }
+}
+
+void StartMusic() {
+    if (!audio_ok_ || !music_enabled_ || bgm_ != AudioEngine::INVALID_AUDIO_ID) return;
+    bgm_ = AudioEngine::play2d(kBgm, true, 0.18F);
+}
+
+void StopMusic() {
+    if (bgm_ != AudioEngine::INVALID_AUDIO_ID) {
+        AudioEngine::stop(bgm_);
+        bgm_ = AudioEngine::INVALID_AUDIO_ID;
     }
 }
 
@@ -78,17 +94,20 @@ size_t NewEventStart(const std::vector<std::string>& before, const std::vector<s
 void GameAudio::Init() {
     if (initialized_) return;
     initialized_ = true;
+    music_enabled_ = UserDefault::getInstance()->getBoolForKey("audio_music_enabled", true);
     audio_ok_ = AudioEngine::lazyInit();
     if (!audio_ok_) return;
     for (const char* path : {kUiClick, kPickup, kPlace, kPlate, kChop, kChopLoop, kChopDone,
                              kSizzleStart, kSizzleLoop, kCookDone, kBurn, kServe, kMission,
-                             kTrash, kError, kPause, kResume, kStart, kFinish, kTimeout}) {
+                             kTrash, kError, kPause, kResume, kStart, kFinish, kTimeout, kBgm}) {
         AudioEngine::preload(path);
     }
+    StartMusic();
 }
 
 void GameAudio::Shutdown() {
     StopLoops();
+    StopMusic();
     initialized_ = false;
     audio_ok_ = false;
 }
@@ -175,6 +194,34 @@ void GameAudio::UpdateLoops(const GameSnapshot& snapshot) {
 void GameAudio::StopLoops() {
     StopLoop(chop_loop_);
     StopLoop(sizzle_loop_);
+}
+
+bool GameAudio::MusicEnabled() {
+    return music_enabled_;
+}
+
+void GameAudio::SetMusicEnabled(bool enabled) {
+    music_enabled_ = enabled;
+    auto* prefs = UserDefault::getInstance();
+    prefs->setBoolForKey("audio_music_enabled", enabled);
+    prefs->flush();
+    if (enabled) {
+        StartMusic();
+    } else {
+        StopMusic();
+    }
+}
+
+void GameAudio::ToggleMusic() {
+    SetMusicEnabled(!music_enabled_);
+}
+
+void GameAudio::PauseMusic() {
+    if (bgm_ != AudioEngine::INVALID_AUDIO_ID) AudioEngine::pause(bgm_);
+}
+
+void GameAudio::ResumeMusic() {
+    if (music_enabled_ && bgm_ != AudioEngine::INVALID_AUDIO_ID) AudioEngine::resume(bgm_);
 }
 
 }  // namespace kitchen::ui
