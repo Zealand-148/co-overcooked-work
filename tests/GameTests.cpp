@@ -6,6 +6,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 #include "core/GameSession.h"
@@ -76,12 +77,12 @@ void PreparePlate(GameSession& session) {
     Check(plate_pick.accepted, "Plate source failed: " + plate_pick.message +
           "; position " + std::to_string(PlayerState(session).position.x) + "," +
           std::to_string(PlayerState(session).position.y));
-    MoveTo(session, {560, 135});
+    MoveTo(session, {490, 135});
     Check(session.Interact(0).accepted, "Plate should be placeable on assembly station");
 }
 
 void FetchAndCutPorkChop(GameSession& session) {
-    MoveTo(session, {{390, 135}, {390, 450}, {110, 450}});
+    MoveTo(session, {{340, 135}, {340, 450}, {110, 450}});
     Check(session.Interact(0).accepted, "Pork chop source should give a pork chop");
     MoveTo(session, {560, 450});
     Check(session.Interact(0).accepted, "Food should enter cutting board");
@@ -106,14 +107,15 @@ void TestStationTargeting() {
           "The highlighted snapshot station must agree with authoritative pickup");
 
     Player probe;
-    const Station& source = stations.front();
+    const std::vector<Station> isolated{stations.front()};
+    const Station& source = isolated.front();
     probe.position = {source.center.x + source.half_size.x + kInteractRange, source.center.y};
-    Check(NearestStation(probe, stations) == &source, "The exact station edge range must be inclusive");
+    Check(NearestStation(probe, isolated) == &source, "The exact station edge range must be inclusive");
     probe.position.x += 1.0F;
-    Check(!NearestStation(probe, stations), "One step beyond the usable area must release selection");
+    Check(!NearestStation(probe, isolated), "One step beyond the usable area must release selection");
     probe.position = {source.center.x + source.half_size.x + 32.0F,
                       source.center.y + source.half_size.y + 32.0F};
-    Check(!NearestStation(probe, stations), "A diagonal corner must respect radial reach");
+    Check(!NearestStation(probe, isolated), "A diagonal corner must respect radial reach");
 
     // 人工构造等距工位，交换存储顺序后仍由编号确定同一目标。
     std::vector<Station> pair{stations[0], stations[1]};
@@ -128,8 +130,8 @@ void TestStationTargeting() {
 
 // 用真实方向指令和 30 Hz 时间步跟随折点。允许距折点 3 单位切换方向，
 // 既不传送到目标，也不在测试里越过碰撞判定。
-bool FollowRoute(GameSession& session, int station_id) {
-    const auto& player = PlayerState(session);
+bool FollowRoute(GameSession& session, int station_id, int seat = 0) {
+    const auto& player = session.players().at(seat);
     const auto route = RouteToStation(session.level(), player, station_id);
     if (route.empty()) return false;
     Vec2 previous = player.position;
@@ -141,14 +143,17 @@ bool FollowRoute(GameSession& session, int station_id) {
         while (DistanceSquared(player.position, waypoint) > 3.0F * 3.0F) {
             if (++frames > 300) return false;  // 超过横穿整张地图的时间，说明卡在障碍旁。
             const float distance = std::sqrt(DistanceSquared(player.position, waypoint));
-            session.SetDirection(0, (waypoint.x - player.position.x) / distance,
-                                 (waypoint.y - player.position.y) / distance);
+            const float braking = std::max(14.f, distance);
+            session.SetDirection(seat, (waypoint.x - player.position.x) / braking,
+                                 (waypoint.y - player.position.y) / braking);
             session.Tick(kFixedStep);
             if (!IsWalkable(session.level(), player.position)) return false;
         }
     }
-    session.SetDirection(0, 0.0F, 0.0F);
+    session.SetDirection(seat, 0.0F, 0.0F);
     const Station* arrived = NearestStation(player, session.stations());
+    if (!arrived || arrived->id != station_id)
+        std::cerr << "Wrong destination at " << player.position.x << "," << player.position.y << std::endl;
     return arrived && arrived->id == station_id && RouteToStation(session.level(), player, station_id).empty();
 }
 
@@ -172,9 +177,9 @@ void TestRoutesToStations() {
     blocked.walls.push_back({{350, 290}, {8, 290}});
     Check(RouteToStation(blocked, PlayerState(session), 1).empty(),
           "A full-height wall must block access to the pork chop station");
-    // 顶墙与食材箱之间只有很窄的空隙。玩家手动走进去后仍须能找路离开。
-    MoveTo(session, {{390, 560}, {110, 560}});
-    Check(FollowRoute(session, 3), "A player near the top wall must be able to leave the narrow gap");
+    // 手动贴住食材箱侧面的墙角后仍须能找路离开。
+    MoveTo(session, {{408, 450}, {408, 560}});
+    Check(FollowRoute(session, 1), "A player near the top wall must be able to leave the narrow gap");
 }
 
 // 走完学苑食堂的取料、加工、装盘和出餐路径，检查一次交付只更改一张订单。
@@ -192,7 +197,7 @@ void TestRecipesAndDelivery() {
     for (int frame = 0; frame < 120; ++frame) session.Tick(kFixedStep);
     Check(session.Interact(0).accepted, "Cooked food should be collected");
     Check(PlayerState(session).held_item->heat == HeatState::Cooked, "Heat should finish at 4 seconds");
-    MoveTo(session, {{780, 200}, {560, 135}});
+    MoveTo(session, {{780, 200}, {490, 135}});
     const ActionResult combined = session.Interact(0);
     Check(combined.accepted && combined.message.find(RecipeBook::Get(RecipeId::BraisedChop).name) !=
           std::string::npos, "Assembly feedback must name the plate now held by the player");
@@ -247,26 +252,26 @@ void TestIslandCombinationAndOrderPriority() {
         MoveTo(session, {{850, 450}, {850, 130}, {485, 130}});
         Check(session.Interact(0).accepted, "Island assembly failed");
     };
-    prepare(270);  // 台上只有一份加工好的青菜。
+    prepare(220);  // 台上只有一份加工好的青菜。
     MoveTo(session, {270, 130});
     Check(session.Interact(0).accepted, "Could not collect a plate for the greens");
     MoveTo(session, {485, 130});
     Check(session.Interact(0).accepted && PlayerState(session).held_item->foods.size() == 1,
           "A held plate must collect the food on the counter");
-    MoveTo(session, {{900, 130}, {900, 430}, {925, 430}});
+    MoveTo(session, {{900, 130}, {900, 360}, {920, 360}});
     Check(session.Interact(0).code == RejectCode::OrderUnavailable &&
           PlayerState(session).held_item.has_value() && session.score() == 0,
           "Submitting a partial dish must preserve the plate and score");
     Check(!session.mission_completed(), "A rejected dish cannot complete a mission");
 
     // 取回被拒的原餐盘并放回台面，以倒序添加大排验证食材匹配与摆放先后无关。
-    MoveTo(session, {{900, 430}, {900, 130}, {485, 130}});
+    MoveTo(session, {{900, 360}, {900, 130}, {485, 130}});
     Check(session.Interact(0).accepted, "Could not put down a partial dish");
     MoveTo(session, {360, 130});
     prepare(110);
     Check(RecipeBook::Matches(*PlayerState(session).held_item, RecipeId::AlumniCombo),
           "Reverse ingredient order must still match an alumni combo");
-    MoveTo(session, {{900, 130}, {900, 430}, {925, 430}});
+    MoveTo(session, {{900, 130}, {900, 360}, {920, 360}});
     Check(session.Interact(0).accepted && session.score() == 200,
           "Serving a combined dish must grant exactly one reward");
     Check(session.orders().size() == 4 && session.orders().front().id == 2 &&
@@ -361,7 +366,10 @@ void TestHandsProcessingBurnAndRestart() {
     session.Interact(0);
     const Item original = *PlayerState(session).held_item;
     const int score = session.score();
-    Check(session.Interact(0).code == RejectCode::HandsFull, "Cannot hold two ingredients");
+    Check(session.Interact(0).accepted && !PlayerState(session).held_item, "Can return untouched pork");
+    Check(session.Interact(0).accepted, "Can fetch pork again");
+    MoveTo(session, {220, 450});
+    Check(session.Interact(0).code == RejectCode::HandsFull, "Cannot return pork to a greens crate");
     Check(PlayerState(session).held_item->ingredient == original.ingredient && session.score() == score,
           "Rejected command cannot mutate hand or score");
     MoveTo(session, {780, 450});
@@ -464,7 +472,7 @@ void TestProtocolAndRoomConcurrency() {
     Json too_large = {{"protocol", kProtocolVersion}, {"type", "join"},
                       {"data", std::string(kMaxPacketBytes + 1, 'x')}};
     CheckInvalid([&] { EncodeMessage(too_large); }, "Oversized packet must be rejected");
-    const std::string deep = "{\"protocol\":2,\"type\":\"join\",\"data\":" +
+    const std::string deep = "{\"protocol\":3,\"type\":\"join\",\"data\":" +
         std::string(kMaxJsonNestingDepth + 1, '[') +
         std::string(kMaxJsonNestingDepth + 1, ']') + "}";
     CheckInvalid([&] { DecodeMessage(deep); },
@@ -484,9 +492,16 @@ void TestProtocolAndRoomConcurrency() {
 
     // 玩家下标、碰撞盒、计时器都直接驱动界面，应在反序列化阶段拒绝失真的快照。
     const Json baseline = SnapshotToJson(session, 4);
-    Check(kProtocolVersion == 2 && !snapshot.mission_completed &&
+    Check(kProtocolVersion == 3 && !snapshot.mission_completed &&
           snapshot.orders.at(1).recipe == RecipeId::NanchangNoodles,
-          "Protocol two must carry campus dishes and a pending mission");
+          "Protocol three must carry campus dishes and a pending mission");
+    CheckInvalid([] { DecodeMessage(R"({"protocol":2,"type":"join"})"); }, "V2 cannot infer new counters");
+    Json bad_player = baseline;
+    bad_player["players"][0]["facing"] = 4;
+    CheckInvalid([&] { SnapshotFromJson(bad_player); }, "Reject out-of-bounds chef frame");
+    bad_player = baseline;
+    bad_player["players"][0]["stamina"] = -1;
+    CheckInvalid([&] { SnapshotFromJson(bad_player); }, "Reject invalid stamina");
     Json bad_mission = baseline;
     bad_mission.erase("mission_completed");
     CheckInvalid([&] { SnapshotFromJson(bad_mission); }, "The mission flag is required");
@@ -612,6 +627,90 @@ void TestProtocolAndRoomConcurrency() {
           "A restart must invalidate expired tokens and admit a fresh guest");
 }
 
+void TestChefMovement() {
+    GameSession session(LevelId::SunnyKitchen);
+    session.StartGame(0);
+    const auto& chef = PlayerState(session);
+    for (auto [x, y, face] : std::vector<std::tuple<float, float, Facing>>{
+             {1.f, 0.f, Facing::Right}, {-1.f, 0.f, Facing::Left}, {0.f, 1.f, Facing::Up}, {0.f, -1.f, Facing::Down}}) {
+        session.SetDirection(0, x, y);
+        session.Tick(kFixedStep);
+        session.SetDirection(0, 0, 0);
+        const auto snapshot = SnapshotFromJson(SnapshotToJson(session, 1));
+        Check(chef.facing == face && snapshot.players[0].facing == face,
+              "Release and snapshot must preserve all four facings");
+    }
+    const float start = chef.position.x;
+    session.SetDirection(0, 1, 0, true);
+    Advance(session, .2f);
+    Check(chef.position.x - start > kPlayerSpeed * .3f && chef.stamina < kStaminaSeconds,
+          "Sprint must run faster and consume stamina");
+    const float paused = chef.stamina;
+    session.SetPaused(0, true);
+    Advance(session, .5f);
+    Check(chef.stamina == paused && chef.facing == Facing::Right, "Pause freezes stamina and heading");
+    session.SetPaused(0, false);
+    // 在横向通道来回跑，避免顶墙造成体力不消耗。
+    for (int i = 0; i < 10; ++i) {
+        session.SetDirection(0, i%2 ? 1.f : -1.f, 0, true);
+        Advance(session, .25f);
+    }
+    Check(chef.exhausted && chef.stamina < .3f, "Empty stamina limits sustained sprint");
+    session.SetDirection(0, 0, 0);
+    Advance(session, 4.f);
+    Check(!chef.exhausted && chef.stamina == kStaminaSeconds, "Stopping must restore stamina");
+    MoveTo(session, {550, 450});
+    session.SetDirection(0, 0, 1, true);
+    Advance(session, .4f);
+    Check(chef.facing == Facing::Up && chef.position.y <= 459.f, "Sprint cannot cross a counter");
+}
+
+void TestHandoffAndPlating() {
+    GameSession session(LevelId::SunnyKitchen, 2);
+    session.SetConnected(1, true);
+    session.SetReady(0, true);
+    session.SetReady(1, true);
+    Check(session.StartGame(0).accepted, "Start two-chef station test");
+    auto use = [&](int seat, int id) {
+        const Station* current = NearestStation(session.players()[seat], session.stations());
+        if (!current || current->id != id)
+            Check(FollowRoute(session, id, seat), "Cannot reach handoff station " + std::to_string(id));
+        return session.Interact(seat);
+    };
+    const auto& host = session.players()[0].held_item;
+    const auto& guest = session.players()[1].held_item;
+    Check(use(0, 1).accepted && use(0, 15).accepted && !host, "Host stages raw pork");
+    Check(use(1, 4).accepted && use(1, 15).accepted && guest && guest->kind == ItemKind::Food &&
+          guest->ingredient == Ingredient::PorkChop, "Guest swaps empty plate for host ingredient");
+    const auto snap = SnapshotFromJson(SnapshotToJson(session, 123));
+    const auto* slot = NearestStation(snap.players[0], snap.stations);
+    Check(slot && slot->item && slot->item->kind == ItemKind::Plate, "Snapshot preserves swapped plate");
+    Check(use(0, 15).accepted && host && host->kind == ItemKind::Plate, "Other chef can collect plate");
+    Check(use(1, 1).accepted && !guest, "Guest can put the untouched pork back");
+    Check(!use(1, 15).accepted && !guest, "An empty slot does not duplicate the plate");
+    Check(use(1, 1).accepted && guest, "Retrieve new pork");
+    Check(use(0, 4).accepted && !host, "Empty plate can be returned");
+    Check(use(1, 5).accepted && !guest, "Guest starts chopping");
+    Check(use(0, 2).accepted && !use(0, 5).accepted && host && host->ingredient == Ingredient::Greens,
+          "Occupied board must leave the second ingredient in hand");
+    Check(use(0, 13).accepted && !host, "Occupied board has a nearby buffer");
+    Advance(session, kCutSeconds);
+    Check(use(1, 5).accepted && guest && guest->chopped, "Chopped item retains state");
+    Check(!use(1, 1).accepted && guest && guest->chopped, "Do not return cut food to the raw supply");
+    Check(use(1, 6).accepted && !guest, "Put pork on the stove");
+    Check(use(0, 17).accepted && use(0, 16).accepted && !host, "Stage a clean plate near stoves");
+    Check(use(0, 16).accepted && host && host->foods.empty(), "Retrieve clean plate");
+    const Station* stove = NearestStation(session.players()[1], session.stations());
+    Check(stove && stove->item && stove->elapsed < kBurnSeconds, "Prepared food should be reachable");
+    Advance(session, std::max(0.f, kCookSeconds - stove->elapsed) + .1f);
+    Check(use(0, 6).accepted && host && RecipeBook::Matches(*host, RecipeId::BraisedChop) &&
+          !stove->item && stove->elapsed == 0, "A held plate collects a cooked item directly");
+    Check(!use(0, 17).accepted && host && host->foods.size() == 1, "A loaded plate cannot be returned");
+    Check(use(0, 16).accepted && use(1, 16).accepted && guest &&
+          RecipeBook::Matches(*guest, RecipeId::BraisedChop), "Plated dish survives handoff");
+    Check(use(1, 9).accepted && !guest && session.score() == 100, "Teammate can serve exactly once");
+}
+
 // 不交付任何菜品，等待两轮超时后，补单应已越过原始序列的结尾。
 void TestOrderSequenceCycles() {
     const KitchenLevel level = BuildLevel(LevelId::SunnyKitchen);
@@ -686,6 +785,23 @@ void TestLanTransport() {
         }
     }
     Check(acknowledged, "LAN command must receive an authoritative acknowledgement");
+    Check(room.Apply(0, {"ready", 1, 0, 0, true}).accepted &&
+          room.Apply(0, {"start", 2, 0, 0, false}).accepted, "Start real loopback match");
+    client.SendCommand({"move", 2, 1, 0, true});
+    bool saw_sprint = false;
+    for (int i = 0; i < 100 && !saw_sprint; ++i) {
+        room.Tick(kFixedStep);
+        host.BroadcastSnapshots();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        std::lock_guard<std::mutex> lock(messages_mutex);
+        for (const auto& value : messages) {
+            if (value.value("type", "") != "snapshot") continue;
+            const auto state = SnapshotFromJson(value.at("snapshot"));
+            const auto& partner = state.players[1];
+            if (partner.facing == Facing::Right && partner.stamina < kStaminaSeconds) saw_sprint = true;
+        }
+    }
+    Check(saw_sprint, "TCP snapshot must report actual guest facing and sprint cost");
     client.Stop();
     // 等待房主实际观察到离线再发起重连，避免被误判为同时登录两个客户端。
     bool host_saw_disconnect = false;
@@ -721,6 +837,8 @@ int main() {
         {"Campus missions, one-time bonuses and reset", TestCampusMissions},
         {"Hands, processing, pause, burn and finish", TestHandsProcessingBurnAndRestart},
         {"Collisions and invalid input", TestCollisionsAndInvalidInput},
+        {"Four facings, sprint, recovery and collision", TestChefMovement},
+        {"Two-chef handoff, exchange, returns and direct plating", TestHandoffAndPlating},
         {"Order sequence cycling", TestOrderSequenceCycles},
         {"Protocol and concurrency", TestProtocolAndRoomConcurrency},
         {"Loopback LAN and reconnect", TestLanTransport},

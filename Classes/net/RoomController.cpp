@@ -94,7 +94,7 @@ ActionResult RoomController::Apply(int player_id, const Command& command) {
     // 房间只负责路由、权限与去重，具体操作能否执行交由 GameSession 决定。
     ActionResult result;
     if (command.type == "move") {
-        result = session_.SetDirection(player_id, command.x, command.y);
+        result = session_.SetDirection(player_id, command.x, command.y, command.flag);
     } else if (command.type == "interact") {
         result = session_.Interact(player_id);
     } else if (command.type == "ready") {

@@ -18,7 +18,7 @@ constexpr size_t kMaxLogEntries = kEventHistoryLimit;
 constexpr size_t kMaxJsonNestingDepth = 32;
 
 // 客户端提交操作意图，玩家编号由服务器根据连接确定。
-// 移动使用 x、y，准备和暂停使用 flag。sequence 在各自席位内递增。
+// 移动使用 x、y 与冲刺 flag，准备和暂停也使用 flag。sequence 在各自席位内递增。
 struct Command {
     std::string type;
     uint64_t sequence{0};
@@ -37,7 +37,7 @@ struct GameSnapshot {
     int score{0};
     int target_score{0};
     bool won{false};
-    // v2 只同步本局进度，任务名称、指定菜谱和奖励由同版本关卡定义提供。
+    // 只同步本局进度，任务名称、指定菜谱和奖励由同版本关卡定义提供。
     bool mission_completed{false};
     std::vector<Player> players;
     std::vector<Station> stations;

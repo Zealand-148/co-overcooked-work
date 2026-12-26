@@ -1,6 +1,22 @@
 #include "GameSession.h"
 
 namespace kitchen {
+namespace {
+
+void Face(Player& player, Vec2 input) {
+    if (std::abs(input.x) > std::abs(input.y)) {
+        player.facing = input.x > 0 ? Facing::Right : Facing::Left;
+    } else if (input.y != 0) {
+        player.facing = input.y > 0 ? Facing::Up : Facing::Down;
+    }
+}
+
+void Stop(Player& player) {
+    player.direction = {};
+    player.sprint_requested = false;
+}
+
+}  // namespace
 
 ActionResult ActionResult::Ok(std::string message_value) {
     return {true, RejectCode::None, std::move(message_value)};
@@ -90,14 +106,14 @@ ActionResult GameSession::SetPaused(int requesting_player_id, bool paused) {
     // 暂停时触摸可能已被抬起或取消。双向切换均清空方向，避免恢复后继续滑行。
     phase_ = paused ? Phase::Paused : Phase::Playing;
     for (Player& player : players_) {
-        player.direction = {};
+        Stop(player);
     }
     AddEvent(paused ? "关卡、订单和加工已暂停" : "继续营业");
     ++revision_;
     return ActionResult::Ok(paused ? "已暂停" : "已继续");
 }
 
-ActionResult GameSession::SetDirection(int player_id, float x, float y) {
+ActionResult GameSession::SetDirection(int player_id, float x, float y, bool sprint) {
     if (phase_ != Phase::Playing) {
         return ActionResult::Reject(RejectCode::WrongPhase, "暂停或结算时不能移动");
     }
@@ -110,6 +126,8 @@ ActionResult GameSession::SetDirection(int player_id, float x, float y) {
     }
     // 此处仅记录方向。位置由 Tick 统一推进，摇杆事件频率不会改变移动速度。
     player.direction = ClampDirection(x, y);
+    player.sprint_requested = sprint;
+    Face(player, player.direction);
     return ActionResult::Ok();
 }
 
@@ -120,7 +138,7 @@ void GameSession::SetConnected(int player_id, bool connected) {
     Player& player = players_[static_cast<size_t>(player_id)];
     // 断线保留持有物和位置，恢复连接时也必须重新输入方向。
     player.connected = connected;
-    player.direction = {};
+    Stop(player);
     ++revision_;
 }
 
@@ -159,6 +177,17 @@ ActionResult GameSession::Interact(int player_id) {
         case StationType::Stove:
             result = HandleProcessor(player, nearest);
             break;
+        case StationType::Staging:
+            if (nearest.item && player.held_item) {
+                player.held_item.swap(nearest.item);
+                result = ActionResult::Ok("已与备料台交换物品");
+            } else if (nearest.item || player.held_item) {
+                player.held_item.swap(nearest.item);
+                result = ActionResult::Ok(player.held_item ? "从备料台取回物品" : "已暂存，可让搭档取走");
+            } else {
+                result = ActionResult::Reject(RejectCode::HandsEmpty, "备料台空着，可以放食材或餐盘");
+            }
+            break;
         case StationType::Assembly:
             result = HandleAssembly(player, nearest);
             break;
@@ -168,6 +197,7 @@ ActionResult GameSession::Interact(int player_id) {
     }
     // 失败原因直接回给发起者，成功才写入全员可见的事件日志并更新快照版本。
     if (result.accepted) {
+        Face(player, {nearest.center.x - player.position.x, nearest.center.y - player.position.y});
         ++revision_;
         AddEvent(player.name + "：" + result.message);
     }
@@ -184,7 +214,11 @@ void GameSession::Tick(float delta_seconds) {
             continue;
         }
         // 固定小步长下先试 X 再试 Y。一个方向被挡住时，另一个方向仍能沿墙滑动。
-        const Vec2 offset = player.direction * (kPlayerSpeed * delta_seconds);
+        // 体力按实际跑动时间结算。耗尽后恢复到半管才允许再次冲刺。
+        const float boost = player.sprint_requested && !player.exhausted
+            ? std::min(delta_seconds, player.stamina) : 0.f;
+        const Vec2 offset = player.direction * (kPlayerSpeed * (delta_seconds + boost * (kSprintMultiplier - 1)));
+        const Vec2 before = player.position;
         const Vec2 horizontal = player.position + Vec2{offset.x, 0.0F};
         if (IsWalkable(horizontal)) {
             player.position.x = horizontal.x;
@@ -192,6 +226,17 @@ void GameSession::Tick(float delta_seconds) {
         const Vec2 vertical = player.position + Vec2{0.0F, offset.y};
         if (IsWalkable(vertical)) {
             player.position.y = vertical.y;
+        }
+        if (DistanceSquared(player.position, before) > 0.0001F) {
+            Face(player, player.direction);
+            player.stamina -= boost;
+            if (player.stamina <= 0) player.exhausted = true;
+        } else if (boost > 0) {
+            continue;  // 按住冲刺顶墙不额外消耗。
+        }
+        if (boost == 0) {
+            player.stamina = std::min(kStaminaSeconds, player.stamina + .65F * delta_seconds);
+            if (player.stamina >= .5F * kStaminaSeconds) player.exhausted = false;
         }
     }
     for (Station& station : stations_) {
@@ -213,7 +258,7 @@ void GameSession::Tick(float delta_seconds) {
     if (remaining_seconds_ <= 0.0F) {
         phase_ = Phase::Finished;
         for (Player& player : players_) {
-            player.direction = {};
+            Stop(player);
         }
         AddEvent(won() ? "时间到，营业目标达成！" : "时间到，未达到营业目标");
     }
@@ -226,14 +271,20 @@ bool GameSession::IsWalkable(const Vec2& position) const {
 
 // 取料台无限供应，不占用台面，因此只需读取工位类型。
 ActionResult GameSession::HandleIngredientSource(Player& player, const Station& station) {
-    if (player.held_item.has_value()) {
-        return ActionResult::Reject(RejectCode::HandsFull, "手上已有物品，先放下或丢弃");
-    }
     Ingredient ingredient = Ingredient::PorkChop;
     if (station.type == StationType::GreensSource) {
         ingredient = Ingredient::Greens;
     } else if (station.type == StationType::DoughSource) {
         ingredient = Ingredient::Dough;
+    }
+    if (player.held_item) {
+        const auto& item = *player.held_item;
+        if (item.kind != ItemKind::Food || item.ingredient != ingredient || item.chopped ||
+            item.heat != HeatState::Raw) {
+            return ActionResult::Reject(RejectCode::HandsFull, "只收本箱的原料，其他物品可放在备料台");
+        }
+        player.held_item.reset();
+        return ActionResult::Ok("已放回" + StationName(station.type));
     }
     player.held_item = Item::Food(ingredient);
     return ActionResult::Ok("取出" + IngredientName(ingredient));
@@ -241,7 +292,11 @@ ActionResult GameSession::HandleIngredientSource(Player& player, const Station& 
 
 ActionResult GameSession::HandlePlateSource(Player& player) {
     if (player.held_item.has_value()) {
-        return ActionResult::Reject(RejectCode::HandsFull, "同一时间只能持有一件物品");
+        if (player.held_item->kind == ItemKind::Plate && player.held_item->foods.empty()) {
+            player.held_item.reset();
+            return ActionResult::Ok("空餐盘已归还");
+        }
+        return ActionResult::Reject(RejectCode::HandsFull, "只可归还空餐盘，先去备料台放下手中物品");
     }
     player.held_item = Item::Plate();
     return ActionResult::Ok("取出一个空餐盘");
@@ -259,7 +314,13 @@ ActionResult GameSession::HandleProcessor(Player& player, Station& station) {
     const bool is_cutting = station.type == StationType::CuttingBoard;
     if (station.item.has_value()) {
         if (player.held_item.has_value()) {
-            return ActionResult::Reject(RejectCode::StationOccupied, "工位被占用，先取走上面的物品");
+            if (!is_cutting && player.held_item->kind == ItemKind::Plate &&
+                station.item->heat == HeatState::Cooked) {
+                auto result = HandleAssembly(player, station);
+                if (result.accepted) station.elapsed = 0.f;
+                return result;
+            }
+            return ActionResult::Reject(RejectCode::StationOccupied, "工位已占用，可换一台或先放到备料台");
         }
         // 连点时第二次交互可能立即到达。保留加工进度，完工或烧焦后才允许取走。
         if (station.IsProcessing()) {
@@ -319,6 +380,17 @@ ActionResult GameSession::HandleAssembly(Player& player, Station& station) {
     }
     if (plate.foods.size() >= kPlateCapacity) {
         return ActionResult::Reject(RejectCode::StationOccupied, "餐盘已满，请核对菜谱");
+    }
+    // 不让重复食材或不兼容的拼盘锁死成品。与实时订单无关，允许提前备菜。
+    if (!plate.foods.empty()) {
+        Item candidate = plate;
+        candidate.foods.push_back(food);
+        const auto& menu = RecipeBook::All();
+        if (std::none_of(menu.begin(), menu.end(), [&](const Recipe& r) {
+                return RecipeBook::Matches(candidate, r.id);
+            })) {
+            return ActionResult::Reject(RejectCode::WrongRecipe, "这两份不能拼盘，请另取空盘或暂存");
+        }
     }
     plate.foods.push_back(food);
     if (holding_food) {
