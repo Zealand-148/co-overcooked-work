@@ -5,11 +5,14 @@
 
 #include "ui/KitchenScene.h"
 #include "ui/MainScene.h"
+#include "ui/GameAudio.h"
 
 USING_NS_CC;
 
 AppDelegate::AppDelegate() = default;
-AppDelegate::~AppDelegate() = default;
+AppDelegate::~AppDelegate() {
+    kitchen::ui::GameAudio::Shutdown();
+}
 
 void AppDelegate::initGLContextAttrs() {
     // 颜色各占 8 位，另设深度与模板缓冲，兼容桌面和手机的渲染上下文。
@@ -52,6 +55,7 @@ bool AppDelegate::applicationDidFinishLaunching() {
     director->setAnimationInterval(1.0F / 60.0F);
     // 两端共用 1280 × 720 设计坐标，宽高比不同时等比留边，保证订单和摇杆可见。
     view->setDesignResolutionSize(1280, 720, ResolutionPolicy::SHOW_ALL);
+    kitchen::ui::GameAudio::Init();
     director->runWithScene(kitchen::ui::MainScene::Create());
     return true;
 }

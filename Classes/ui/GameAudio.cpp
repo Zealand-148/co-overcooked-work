@@ -1,0 +1,180 @@
+#include "ui/GameAudio.h"
+
+#include <algorithm>
+#include <array>
+#include <vector>
+
+#include "AudioEngine.h"
+
+USING_NS_CC;
+
+namespace kitchen::ui {
+namespace {
+
+constexpr const char* kUiClick = "audio/ui_click.wav";
+constexpr const char* kPickup = "audio/pickup.wav";
+constexpr const char* kPlace = "audio/place.wav";
+constexpr const char* kPlate = "audio/plate.wav";
+constexpr const char* kChop = "audio/chop.wav";
+constexpr const char* kChopLoop = "audio/chop_loop.wav";
+constexpr const char* kChopDone = "audio/chop_done.wav";
+constexpr const char* kSizzleStart = "audio/sizzle_start.wav";
+constexpr const char* kSizzleLoop = "audio/sizzle_loop.wav";
+constexpr const char* kCookDone = "audio/cook_done.wav";
+constexpr const char* kBurn = "audio/burn.wav";
+constexpr const char* kServe = "audio/serve.wav";
+constexpr const char* kMission = "audio/mission.wav";
+constexpr const char* kTrash = "audio/trash.wav";
+constexpr const char* kError = "audio/error.wav";
+constexpr const char* kPause = "audio/pause.wav";
+constexpr const char* kResume = "audio/resume.wav";
+constexpr const char* kStart = "audio/start.wav";
+constexpr const char* kFinish = "audio/finish.wav";
+constexpr const char* kTimeout = "audio/timeout.wav";
+
+bool initialized_ = false;
+bool audio_ok_ = false;
+int chop_loop_ = AudioEngine::INVALID_AUDIO_ID;
+int sizzle_loop_ = AudioEngine::INVALID_AUDIO_ID;
+
+void PlayOneShot(const char* path, float volume) {
+    if (!audio_ok_) return;
+    AudioEngine::play2d(path, false, volume);
+}
+
+void StopLoop(int& id) {
+    if (id != AudioEngine::INVALID_AUDIO_ID) {
+        AudioEngine::stop(id);
+        id = AudioEngine::INVALID_AUDIO_ID;
+    }
+}
+
+bool HasProcessing(const GameSnapshot& snapshot, StationType type) {
+    if (snapshot.phase != Phase::Playing) return false;
+    return std::any_of(snapshot.stations.begin(), snapshot.stations.end(),
+                       [type](const Station& station) {
+                           return station.type == type && station.IsProcessing();
+                       });
+}
+
+// 事件日志是有界队列。找旧日志后缀与新日志前缀的最长重合，避免把整段历史重新播一遍。
+size_t NewEventStart(const std::vector<std::string>& before, const std::vector<std::string>& after) {
+    const size_t limit = std::min(before.size(), after.size());
+    for (size_t overlap = limit; overlap > 0; --overlap) {
+        bool same = true;
+        for (size_t i = 0; i < overlap; ++i) {
+            if (before[before.size() - overlap + i] != after[i]) {
+                same = false;
+                break;
+            }
+        }
+        if (same) return overlap;
+    }
+    return 0;
+}
+
+}  // namespace
+
+void GameAudio::Init() {
+    if (initialized_) return;
+    initialized_ = true;
+    audio_ok_ = AudioEngine::lazyInit();
+    if (!audio_ok_) return;
+    for (const char* path : {kUiClick, kPickup, kPlace, kPlate, kChop, kChopLoop, kChopDone,
+                             kSizzleStart, kSizzleLoop, kCookDone, kBurn, kServe, kMission,
+                             kTrash, kError, kPause, kResume, kStart, kFinish, kTimeout}) {
+        AudioEngine::preload(path);
+    }
+}
+
+void GameAudio::Shutdown() {
+    StopLoops();
+    initialized_ = false;
+    audio_ok_ = false;
+}
+
+void GameAudio::PlayUiClick() {
+    PlayOneShot(kUiClick, 0.28F);
+}
+
+void GameAudio::PlayError() {
+    PlayOneShot(kError, 0.32F);
+}
+
+void GameAudio::PlayEvent(const std::string& event) {
+    const auto has = [&event](const char* text) { return event.find(text) != std::string::npos; };
+    if (has("已清空手中物品")) {
+        PlayOneShot(kTrash, 0.36F);
+    } else if (has("交付订单")) {
+        PlayOneShot(kServe, 0.52F);
+    } else if (has("已合并食材")) {
+        PlayOneShot(kPlate, 0.40F);
+    } else if (has("取走装盘台上的物品") || has("物品已放到装盘台")) {
+        PlayOneShot(kPlate, 0.34F);
+    } else if (has("取出一个空餐盘")) {
+        PlayOneShot(kPlate, 0.32F);
+    } else if (has("取走加工好的食材") || has("取出")) {
+        PlayOneShot(kPickup, 0.34F);
+    } else if (has("开始切配")) {
+        PlayOneShot(kChop, 0.38F);
+    } else if (has("切配完成")) {
+        PlayOneShot(kChopDone, 0.42F);
+    } else if (has("开始加热")) {
+        PlayOneShot(kSizzleStart, 0.36F);
+    } else if (has("加热完成")) {
+        PlayOneShot(kCookDone, 0.42F);
+    } else if (has("食物烧焦了")) {
+        PlayOneShot(kBurn, 0.42F);
+    } else if (has("已超时")) {
+        PlayOneShot(kTimeout, 0.36F);
+    }
+}
+
+void GameAudio::PlaySnapshotDelta(const GameSnapshot* before, const GameSnapshot& after) {
+    if (before != nullptr) {
+        if (before->phase != after.phase) {
+            if (after.phase == Phase::Playing && before->phase == Phase::Lobby) {
+                PlayOneShot(kStart, 0.48F);
+            } else if (after.phase == Phase::Paused) {
+                PlayOneShot(kPause, 0.34F);
+            } else if (after.phase == Phase::Playing && before->phase == Phase::Paused) {
+                PlayOneShot(kResume, 0.34F);
+            } else if (after.phase == Phase::Finished) {
+                PlayOneShot(kFinish, 0.50F);
+            }
+        }
+        if (!before->mission_completed && after.mission_completed) {
+            PlayOneShot(kMission, 0.54F);
+        }
+        const size_t start = NewEventStart(before->event_log, after.event_log);
+        const size_t first = after.event_log.size() > start + 4 ? after.event_log.size() - 4 : start;
+        for (size_t i = first; i < after.event_log.size(); ++i) {
+            PlayEvent(after.event_log[i]);
+        }
+    }
+    UpdateLoops(after);
+}
+
+void GameAudio::UpdateLoops(const GameSnapshot& snapshot) {
+    if (!audio_ok_) return;
+    const bool chopping = HasProcessing(snapshot, StationType::CuttingBoard);
+    const bool sizzling = HasProcessing(snapshot, StationType::Stove);
+
+    if (chopping && chop_loop_ == AudioEngine::INVALID_AUDIO_ID) {
+        chop_loop_ = AudioEngine::play2d(kChopLoop, true, 0.28F);
+    } else if (!chopping) {
+        StopLoop(chop_loop_);
+    }
+    if (sizzling && sizzle_loop_ == AudioEngine::INVALID_AUDIO_ID) {
+        sizzle_loop_ = AudioEngine::play2d(kSizzleLoop, true, 0.30F);
+    } else if (!sizzling) {
+        StopLoop(sizzle_loop_);
+    }
+}
+
+void GameAudio::StopLoops() {
+    StopLoop(chop_loop_);
+    StopLoop(sizzle_loop_);
+}
+
+}  // namespace kitchen::ui

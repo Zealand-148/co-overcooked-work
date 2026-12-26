@@ -35,6 +35,7 @@ set(GAME_SOURCES
     Classes/ui/MainScene.cpp
     Classes/ui/KitchenScene.cpp
     Classes/ui/KitchenBoard.cpp
+    Classes/ui/GameAudio.cpp
 )
 if(ANDROID)
     list(APPEND GAME_SOURCES proj.android/app/jni/main.cpp)
