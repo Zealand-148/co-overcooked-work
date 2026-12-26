@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include "core/Recipe.h"
+#include "ui/GameAudio.h"
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID)
 #include <jni.h>
 #include "platform/android/jni/JniHelper.h"
@@ -199,6 +200,7 @@ bool Button::Init(const std::string& text, const Vec2& position, const Size& siz
         CancelPress();
         // 回调可能关闭弹窗并释放本按钮。拷贝后执行，回调之后不再访问 this。
         if (Hit(touch) && callback_) {
+            GameAudio::PlayUiClick();
             auto invoke = callback_;
             invoke();
         }

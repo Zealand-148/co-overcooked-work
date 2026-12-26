@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "core/Recipe.h"
+#include "ui/GameAudio.h"
 #include "ui/MainScene.h"
 
 USING_NS_CC;
@@ -219,6 +220,12 @@ void KitchenScene::BuildInterface() {
     board_.Attach(this);
     pause_button_ = Button::Create("暂停", {1127, 637}, {136, 62}, [this] { Send("pause", true); }, theme::Blue);
     addChild(pause_button_, 6);
+    music_button_ = Button::Create(GameAudio::MusicEnabled() ? "音乐：开" : "音乐：关",
+        {965, 637}, {150, 50}, [this] {
+            GameAudio::ToggleMusic();
+            music_button_->SetText(GameAudio::MusicEnabled() ? "音乐：开" : "音乐：关");
+        }, theme::Ink);
+    addChild(music_button_, 6);
 
     // 伙伴在首个快照到达前还不知道房主选择了哪张地图，先预留任务卡位置。
     mission_card_ = Node::create();
@@ -666,10 +673,13 @@ ActionResult KitchenScene::Send(const std::string& action, bool flag, float x, f
         return ActionResult::Ok();  // 已入队，最终结果由房主的 ack 和快照决定。
     }
     if (!room_) return ActionResult::Reject(RejectCode::WrongPhase, "房间正在初始化");
+    const auto before = snapshot_;
     const ActionResult result = room_->Apply(player_id_, command);
     if (action != "move") {
         snapshot_ = room_->Snapshot();
         RefreshView();
+        GameAudio::PlaySnapshotDelta(before ? &*before : nullptr, *snapshot_);
+        if (!result.accepted) GameAudio::PlayError();
         if (!result.accepted || action == "interact") Notify(result.message);
     }
     return result;
@@ -701,6 +711,7 @@ void KitchenScene::OnServerMessage(const Json& value) {
         if (type == "join_error") {
             connecting_ = connected_ = false;
             error_ = value.value("message", "无法加入房间");
+            GameAudio::PlayError();
         } else if (type == "join_ok") {
             GameSnapshot incoming = SnapshotFromJson(value.at("state").at("snapshot"));
             const int seat = value.at("player_id").get<int>();
@@ -712,7 +723,9 @@ void KitchenScene::OnServerMessage(const Json& value) {
             sequence_ = std::max(sequence_, value.value("last_sequence", uint64_t{0}) + 1);
             player_id_ = seat;
             token_ = token;
+            const auto before = snapshot_;
             snapshot_ = std::move(incoming);
+            GameAudio::PlaySnapshotDelta(before ? &*before : nullptr, *snapshot_);
             connected_ = true;
             connecting_ = false;
             auto* prefs = UserDefault::getInstance();
@@ -724,9 +737,16 @@ void KitchenScene::OnServerMessage(const Json& value) {
             last_rendered_revision_ = UINT64_MAX;
         } else if (type == "snapshot" && connected_) {
             GameSnapshot incoming = SnapshotFromJson(value.at("snapshot"));
-            if (!snapshot_ || incoming.revision > snapshot_->revision) snapshot_ = std::move(incoming);
+            if (!snapshot_ || incoming.revision > snapshot_->revision) {
+                const auto before = snapshot_;
+                snapshot_ = std::move(incoming);
+                GameAudio::PlaySnapshotDelta(before ? &*before : nullptr, *snapshot_);
+            }
         } else if (type == "ack" && connected_) {
-            if (!value.value("accepted", false)) Notify(value.value("message", "操作被拒绝"));
+            if (!value.value("accepted", false)) {
+                Notify(value.value("message", "操作被拒绝"));
+                GameAudio::PlayError();
+            }
         } else if (type == "pong") {
             const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
                 std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -760,6 +780,7 @@ void KitchenScene::DrainNetwork(float seconds) {
     for (const auto& error : errors) {
         if (mode_ != PlayMode::Guest) {
             Notify(error);
+            GameAudio::PlayError();
             continue;
         }
         if (connected_ && snapshot_ &&
@@ -770,6 +791,7 @@ void KitchenScene::DrainNetwork(float seconds) {
         connected_ = connecting_ = false;
         ResetInput();
         error_ = error;
+        GameAudio::PlayError();
     }
     if (mode_ == PlayMode::Guest && !connected_ && reconnect_seconds_ > 0.f) {
         reconnect_seconds_ = std::max(0.f, reconnect_seconds_ - seconds);
@@ -788,7 +810,11 @@ void KitchenScene::update(float delta_seconds) {
     SendMovement(direction_);
     if (room_) {
         room_->Tick(delta_seconds);
-        if (!snapshot_ || room_->Revision() != snapshot_->revision) snapshot_ = room_->Snapshot();
+        if (!snapshot_ || room_->Revision() != snapshot_->revision) {
+            const auto before = snapshot_;
+            snapshot_ = room_->Snapshot();
+            GameAudio::PlaySnapshotDelta(before ? &*before : nullptr, *snapshot_);
+        }
     }
     // 本机每个新版本都能看到走位。网络广播独立限频，不必重建每帧不变的图标。
     if (snapshot_ && snapshot_->revision != last_rendered_revision_) RefreshView();
@@ -803,6 +829,7 @@ void KitchenScene::update(float delta_seconds) {
 void KitchenScene::PauseFromLifecycle() {
     SendMovement(Vec2::ZERO, true);
     ResetInput();
+    GameAudio::StopLoops();
     if (mode_ != PlayMode::Guest && CanPlay()) {
         Send("pause", true);
         if (mode_ == PlayMode::Host) transport_.BroadcastSnapshots();
@@ -810,6 +837,7 @@ void KitchenScene::PauseFromLifecycle() {
 }
 
 void KitchenScene::ReturnToMenu() {
+    GameAudio::StopLoops();
     transport_.Stop();
     Director::getInstance()->replaceScene(MainScene::Create());
 }
@@ -817,6 +845,7 @@ void KitchenScene::ReturnToMenu() {
 void KitchenScene::onExit() {
     unscheduleUpdate();
     // 回调捕获了 this。先等待工作线程退出，再释放房间，最后交给基类清理场景。
+    GameAudio::StopLoops();
     transport_.Stop();
     room_.reset();
     Scene::onExit();
