@@ -6,6 +6,7 @@
 
 #include "AudioEngine.h"
 #include "base/CCUserDefault.h"
+#include "platform/CCFileUtils.h"
 
 USING_NS_CC;
 
@@ -33,6 +34,8 @@ constexpr const char* kStart = "audio/start.ogg";
 constexpr const char* kFinish = "audio/finish.ogg";
 constexpr const char* kTimeout = "audio/timeout.ogg";
 constexpr const char* kBgm = "audio/bgm_canteen.ogg";
+// 可选：放入经授权的校歌录音后优先使用；未放入时回退到原创 BGM。
+constexpr const char* kTongjiBgm = "audio/bgm_tongji.ogg";
 
 bool initialized_ = false;
 bool audio_ok_ = false;
@@ -55,7 +58,8 @@ void StopLoop(int& id) {
 
 void StartMusic() {
     if (!audio_ok_ || !music_enabled_ || bgm_ != AudioEngine::INVALID_AUDIO_ID) return;
-    bgm_ = AudioEngine::play2d(kBgm, true, 0.18F);
+    const char* path = FileUtils::getInstance()->isFileExist(kTongjiBgm) ? kTongjiBgm : kBgm;
+    bgm_ = AudioEngine::play2d(path, true, 0.18F);
 }
 
 void StopMusic() {
@@ -102,6 +106,7 @@ void GameAudio::Init() {
                              kTrash, kError, kPause, kResume, kStart, kFinish, kTimeout, kBgm}) {
         AudioEngine::preload(path);
     }
+    if (FileUtils::getInstance()->isFileExist(kTongjiBgm)) AudioEngine::preload(kTongjiBgm);
     StartMusic();
 }
 
