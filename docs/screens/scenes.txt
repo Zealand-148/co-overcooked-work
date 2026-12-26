@@ -1,3 +1,5 @@
+PASS windowed inline IPv4 editing, focus, navigation and delete
+PASS F11, inline IPv4, TCP join, lobby, back and windowed mode
 PASS menu, modal, island level
 PASS Jiading night reading, 180 + 50
 PASS M and both music switches stay synchronized

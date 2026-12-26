@@ -5,6 +5,7 @@
 #include "ui/GameAudio.h"
 
 #include <chrono>
+#include <cstdlib>
 #include <thread>
 #include <fstream>
 #include <stdexcept>
@@ -50,7 +51,9 @@ void KeyTap(Key key) {
 void Tap(float x, float y) {
     auto* view = Director::getInstance()->getOpenGLView();
     intptr_t id = 9;
-    y = 720 - y;
+    const auto viewport = view->getViewPortRect();
+    x = viewport.origin.x + x * view->getScaleX();
+    y = viewport.origin.y + (720 - y) * view->getScaleY();
     view->handleTouchesBegin(1, &id, &x, &y);
     view->handleTouchesEnd(1, &id, &x, &y);
     Frame();
@@ -66,6 +69,89 @@ void Picture(const std::string& filename) {
         Frame(0.f);
     }
     if (*done != 1) throw std::runtime_error("Could not save " + filename);
+}
+
+void TypeAddress(const std::string& ip) {
+    Press(Key::KEY_LEFT_CTRL, true);
+    KeyTap(Key::KEY_A);
+    Press(Key::KEY_LEFT_CTRL, false);
+    for (char c : ip) {
+        KeyTap(c == '.' ? Key::KEY_PERIOD : static_cast<Key>(static_cast<int>(Key::KEY_0) + c - '0'));
+    }
+}
+
+void CheckJoinField(bool fullscreen) {
+    auto* view = static_cast<GLViewImpl*>(Director::getInstance()->getOpenGLView());
+    Tap(640, 412);
+    glfwPollEvents();
+    Frame();
+    // 原生 Win32 EDIT 曾抢走主窗口焦点，在 GLFW 全屏下引起自动最小化。
+    const HWND window = view->getWin32Window();
+    if (FindWindowExW(window, nullptr, L"EDIT", nullptr) || IsIconic(window) ||
+        view->isFullscreen() != fullscreen)
+        throw std::runtime_error("Join field created a focus-stealing child or lost fullscreen");
+    TypeAddress("127.0.0.2");
+    KeyTap(Key::KEY_BACKSPACE);
+    KeyTap(Key::KEY_1);
+    KeyTap(Key::KEY_LEFT_ARROW);
+    KeyTap(Key::KEY_DELETE);
+    KeyTap(Key::KEY_1);
+    Expect("127.0.0.1");
+    KeyTap(Key::KEY_ENTER);
+    KeyTap(Key::KEY_8);
+    Expect("127.0.0.1");
+}
+
+// 显式启用才切换显示模式和使用联机端口。用本机房主验证完整的加入流程。
+void CheckFullscreenJoin() {
+    using namespace kitchen;
+    RoomController room(LevelId::SunnyKitchen, true);
+    LanTransport host;
+    if (!host.StartHost(kDefaultPort,
+            [&](const std::string& name, const std::string& token) { return room.Join(name, token); },
+            [&](int id, const Command& cmd) {
+                auto result = room.Apply(id, cmd);
+                return Json{{"protocol", kProtocolVersion}, {"type", "ack"}, {"sequence", cmd.sequence},
+                            {"accepted", result.accepted}, {"message", result.message}};
+            },
+            [&](int id) { room.MarkConnected(id, false); },
+            [&] { return room.SnapshotMessage(); }, [](const std::string&) {}))
+        throw std::runtime_error("Test requires a free TCP 47077");
+    auto* prefs = UserDefault::getInstance();
+    const auto savedHost = prefs->getStringForKey("lan_last_host");
+    const auto savedToken = prefs->getStringForKey("lan_reconnect_token");
+    KeyTap(Key::KEY_F11);
+    glfwPollEvents();
+    Frame();
+    Tap(833, 92);
+    Expect("加入双人厨房");
+    CheckJoinField(true);
+    Tap(640, 412);
+    TypeAddress("127.0.0.1");
+    Picture("join-fullscreen.png");
+    Tap(savedToken.empty() ? 640.f : 779.f, 270);
+    for (int wait = 0; wait < 200 && !room.Snapshot().players[1].connected; ++wait) {
+        Frame();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    for (int wait = 0; wait < 100 && !HasText(Director::getInstance()->getRunningScene(), "准备"); ++wait) {
+        Frame();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    prefs->setStringForKey("lan_last_host", savedHost);
+    prefs->setStringForKey("lan_reconnect_token", savedToken);
+    prefs->flush();
+    Expect("学苑食堂  ·  双人备餐");
+    Expect("准备");
+    auto* view = static_cast<GLViewImpl*>(Director::getInstance()->getOpenGLView());
+    if (!room.Snapshot().players[1].connected || !view->isFullscreen() || IsIconic(view->getWin32Window()))
+        throw std::runtime_error("Partner failed to enter the lobby in fullscreen");
+    Tap(640, 200);
+    KeyTap(Key::KEY_F11);
+    glfwPollEvents();
+    Frame();
+    Expect("单人开始");
+    host.Stop();
 }
 
 void Go(float x, float y, const std::string& caption) {
@@ -125,11 +211,20 @@ int RunSceneTests(AppDelegate& app) {
         Picture("menu.png");
         Tap(833, 92);
         Expect("加入双人厨房");
+        CheckJoinField(false);
+        Tap(640, 412);
+        TypeAddress("192.168.1.20");
+        Picture("join.png");
+        log << "PASS windowed inline IPv4 editing, focus, navigation and delete" << std::endl;
         if (!kitchen::ui::IsValidIpv4("192.168.0.7") || kitchen::ui::IsValidIpv4("1.2.3.256") ||
             kitchen::ui::IsValidIpv4("1.2.3.4:47077") || kitchen::ui::IsValidIpv4("127.001.0.1"))
             throw std::runtime_error("IPv4 validation failed");
         Tap(640, 174);
         Expect("单人开始");
+        if (std::getenv("STOVE_TEST_FULLSCREEN")) {
+            CheckFullscreenJoin();
+            log << "PASS F11, inline IPv4, TCP join, lobby, back and windowed mode" << std::endl;
+        }
         Tap(1100, 92);
         Expect("第一单怎么做？");
         Expect("红烧大排");

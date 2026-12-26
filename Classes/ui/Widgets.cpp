@@ -1,5 +1,6 @@
 #include "Widgets.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include "core/Recipe.h"
@@ -282,6 +283,110 @@ bool IsValidIpv4(const std::string& host) {
 }
 
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
+bool HostAddressField::init() {
+    if (!Node::init()) return false;
+    setContentSize({536, 76});
+    setAnchorPoint({.5f, .5f});
+    border_ = Panel(this, -3, -3, 542, 82, theme::Blue, 14, -1);
+    Panel(this, 0, 0, 536, 76, theme::Mist);
+    selection_ = DrawNode::create();
+    addChild(selection_, 1);
+    // 等宽数字和句点使点击定位与插入光标在全屏缩放后仍能对齐。
+    text_ = Label::createWithSystemFont("0000000000", "Consolas", 30);
+    advance_ = std::max(1.f, text_->getContentSize().width / 10.f);
+    text_->setAnchorPoint({0, .5f});
+    text_->setPosition(22, 38);
+    addChild(text_, 2);
+    hint_ = Text(this, "", 514, 38, 16, theme::Slate, TextHAlignment::RIGHT);
+    caret_ = Panel(this, 0, 0, 2, 34, theme::Blue, 0, 3);
+    caret_->runAction(RepeatForever::create(Sequence::create(
+        FadeOut::create(.55f), FadeIn::create(.45f), nullptr)));
+
+    auto* tap = EventListenerTouchOneByOne::create();
+    tap->setSwallowTouches(true);
+    tap->onTouchBegan = [this](Touch* touch, Event*) {
+        const Vec2 p = convertToNodeSpace(touch->getLocation());
+        focused_ = cocos2d::Rect(Vec2::ZERO, getContentSize()).containsPoint(p);
+        selected_ = false;
+        if (focused_) {
+            const float index = std::round((p.x - 22) / advance_);
+            cursor_ = static_cast<size_t>(std::clamp(index, 0.f, static_cast<float>(value_.size())));
+        }
+        Refresh();
+        return focused_;
+    };
+    _eventDispatcher->addEventListenerWithSceneGraphPriority(tap, this);
+    auto* keyboard = EventListenerKeyboard::create();
+    keyboard->onKeyPressed = [this](Key key, Event*) {
+        if (key == Key::KEY_LEFT_CTRL || key == Key::KEY_RIGHT_CTRL) ctrl_ = true;
+        else if (focused_) OnKey(key);
+    };
+    keyboard->onKeyReleased = [this](Key key, Event*) {
+        if (key == Key::KEY_LEFT_CTRL || key == Key::KEY_RIGHT_CTRL) ctrl_ = false;
+    };
+    _eventDispatcher->addEventListenerWithSceneGraphPriority(keyboard, this);
+    Refresh();
+    return true;
+}
+
+void HostAddressField::setText(const std::string& value) {
+    value_ = IsValidIpv4(value) ? value : "";
+    cursor_ = value_.size();
+    selected_ = false;
+    Refresh();
+}
+
+void HostAddressField::OnKey(Key key) {
+    if (ctrl_) {
+        if (key == Key::KEY_A || key == Key::KEY_CAPITAL_A) {
+            selected_ = !value_.empty();
+        } else if (key == Key::KEY_V || key == Key::KEY_CAPITAL_V) {
+            // 只有主动粘贴时读取剪贴板。无效内容不替换已填的地址。
+            const char* pasted = glfwGetClipboardString(glfwGetCurrentContext());
+            if (pasted && IsValidIpv4(pasted)) setText(pasted);
+            else hint_->setString("请粘贴完整 IPv4");
+            return;
+        } else return;
+    } else if (key == Key::KEY_ESCAPE || key == Key::KEY_ENTER || key == Key::KEY_KP_ENTER) {
+        focused_ = selected_ = false;
+    } else if (key == Key::KEY_LEFT_ARROW || key == Key::KEY_HOME) {
+        cursor_ = selected_ || key == Key::KEY_HOME || cursor_ == 0 ? 0 : cursor_ - 1;
+        selected_ = false;
+    } else if (key == Key::KEY_RIGHT_ARROW || key == Key::KEY_END) {
+        cursor_ = selected_ || key == Key::KEY_END ? value_.size() : std::min(cursor_ + 1, value_.size());
+        selected_ = false;
+    } else {
+        const bool digit = key >= Key::KEY_0 && key <= Key::KEY_9;
+        if (!digit && key != Key::KEY_PERIOD && key != Key::KEY_BACKSPACE && key != Key::KEY_DELETE) return;
+        if (selected_) {
+            value_.clear();
+            cursor_ = 0;
+            selected_ = false;
+        }
+        if (key == Key::KEY_BACKSPACE) {
+            if (cursor_) value_.erase(--cursor_, 1);
+        } else if (key == Key::KEY_DELETE) {
+            value_.erase(cursor_, 1);
+        } else if (value_.size() < 15) {
+            const char c = digit ? static_cast<char>('0' + static_cast<int>(key) - static_cast<int>(Key::KEY_0)) : '.';
+            value_.insert(cursor_++, 1, c);
+        }
+    }
+    Refresh();
+}
+
+void HostAddressField::Refresh() {
+    const bool placeholder = !focused_ && value_.empty();
+    text_->setString(placeholder ? "192.168.1.20" : value_);
+    text_->setTextColor(Color4B(placeholder ? theme::Slate : theme::Ink));
+    hint_->setString(focused_ ? "Ctrl+V 粘贴" : "点击编辑");
+    border_->setVisible(focused_);
+    selection_->clear();
+    if (selected_) RoundRect(selection_, 20, 19, value_.size()*advance_ + 4, 38, 4, Color4F(theme::Gold));
+    caret_->setPosition(22 + cursor_*advance_, 21);
+    caret_->setVisible(focused_ && !selected_);
+}
+
 // Windows 专有网络 API 隔离在桌面入口，避免平台头文件进入跨平台 UI。
 std::string DesktopIpv4();
 #endif

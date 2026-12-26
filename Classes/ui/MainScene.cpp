@@ -3,7 +3,9 @@
 #include "ui/KitchenScene.h"
 #include "core/Recipe.h"
 #include "ui/GameAudio.h"
+#if (CC_TARGET_PLATFORM != CC_PLATFORM_WIN32)
 #include "ui/UIEditBox/UIEditBox.h"
+#endif
 
 USING_NS_CC;
 
@@ -110,9 +112,11 @@ void MainScene::ShowJoinDialog() {
     Ticket(dialog, 273, 117, 734, 486);
     Text(dialog, "加入双人厨房", 640, 544, 38, theme::Blue);
     Text(dialog, "连接同一 Wi-Fi，输入房主大厅显示的 IPv4 地址", 640, 485, 23, theme::Slate);
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
+    auto* address = HostAddressField::create();
+#else
     Panel(dialog, 372, 374, 536, 76, theme::Mist);
     auto* address = cocos2d::ui::EditBox::create(Size(500, 56), cocos2d::ui::Scale9Sprite::create());
-    address->setPosition({640, 412});
     address->setFontName("Arial");
     address->setFontSize(29);
     address->setFontColor(theme::Ink);
@@ -120,6 +124,8 @@ void MainScene::ShowJoinDialog() {
     address->setPlaceholderFontSize(25);
     address->setMaxLength(15);
     address->setInputMode(cocos2d::ui::EditBox::InputMode::SINGLE_LINE);
+#endif
+    address->setPosition({640, 412});
     auto* prefs = UserDefault::getInstance();
     address->setText(prefs->getStringForKey("lan_last_host").c_str());
     dialog->addChild(address, 10);

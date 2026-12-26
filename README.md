@@ -4,7 +4,7 @@
 
 [面向对象答辩指南](docs/面向对象答辩指南.md) · [项目文档](docs/项目文档.md) · [美术与素材](docs/美术与素材.md) · [声音设计](docs/声音设计.md) · [音频素材来源](docs/音频素材来源.md) · [版本变化](docs/版本变化.md) · [AI 使用记录](ai-logs/README.md)
 
-**[下载 Windows 试玩包 v1.0.0](https://github.com/Zealand-148/co-overcooked-work/releases/download/v1.0.0/StoveSquad-v1.0.0-Windows-x86.zip)** · [更新与执行日志](docs/中岛厨房-v1.0.0.md) · [一分钟入门](docs/Windows试玩指南.txt) · [选关画面](docs/screens/menu.png)
+**[下载 Windows 试玩包 v1.0.1](https://github.com/Zealand-148/co-overcooked-work/releases/download/v1.0.1/StoveSquad-v1.0.1-Windows-x86.zip)** · [全屏联机修复](docs/版本变化.md) · [中岛厨房执行日志](docs/中岛厨房-v1.0.0.md) · [一分钟入门](docs/Windows试玩指南.txt) · [选关画面](docs/screens/menu.png)
 
 解压整个 ZIP 后运行 `Windows/StoveSquad.exe`。四平路有可传菜的长中岛，嘉定有两列备餐台。两人合作时请使用同版客户端，联机协议已升至 v3。
 
@@ -62,7 +62,7 @@
 ## 2. 双人局域网
 
 1. 两台设备使用同一版本，处于可互访的同一局域网。房主选关并点“双人建房”，确认大厅显示的 IPv4 属于同一网络。房间使用 TCP 47077。
-2. 伙伴点“加入房间”，输入房主 IPv4，不含端口。点“作为新伙伴加入”。双方准备后由房主开始。房主执行规则、生成快照，两端都能暂停，重开由房主操作。
+2. 伙伴点“加入房间”，点击[地址框](docs/screens/join.png)，输入房主 IPv4，不含端口。Windows 支持 F11 全屏输入、Ctrl+A 全选和 Ctrl+V 粘贴完整地址。点“作为新伙伴加入”。双方准备后由房主开始。房主执行规则、生成快照，两端都能暂停，重开由房主操作。
 3. 伙伴掉线后双方都能看到状态。营业或暂停期间，房主检测到掉线后保留席位 60 秒。点击“重连”，或回菜单选择“加入房间 / 重连”里的“恢复上次席位”。原令牌和地址只在成功入房后更新。超时后由房主重开，伙伴再作为新人加入。
 4. 无法连接时核对 IPv4、端口、访客网络隔离及防火墙提示。房主退出即结束房间。目前没有公网中继、自动发现或房主迁移功能。仅在可信局域网使用。
 
@@ -129,11 +129,14 @@ build\game-tests.exe
 ```bat
 cmake -S . -B build-ui -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_EDITOR_COCOSTUDIO=OFF -DBUILD_EXTENSIONS=OFF -DSTOVE_SCENE_TESTS=ON
 cmake --build build-ui --target StoveSquad --parallel 8
+rem 可选的 F11 实测会切换显示模式并短暂使用 TCP 47077，请先关闭已有房主。
+set STOVE_TEST_FULLSCREEN=1
 start /wait "" build-ui\bin\StoveSquad\StoveSquad.exe
+set STOVE_TEST_FULLSCREEN=
 type build-ui\bin\StoveSquad\Save\scenes.log
 ```
 
-10 组场景通过，覆盖选关、音乐开关、E 键退料、中岛交换、直接装盘、键盘与摇杆事件、寻路、加工防误取、两项校园任务、出餐、暂停、重开、结算及再玩。本轮未在安卓真机和两台独立设备上实测，演示前请在目标设备核查输入、字体与网络。
+12 组场景通过，覆盖全屏联机、地址编辑、选关、音乐开关、E 键退料、中岛交换、直接装盘、键盘与摇杆事件、寻路、加工防误取、两项校园任务、出餐、暂停、重开、结算及再玩。本轮未在安卓真机和两台独立设备上实测，演示前请在目标设备核查输入、字体与网络。
 
 ## 5. 来源与提交说明
 
