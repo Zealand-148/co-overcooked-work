@@ -79,13 +79,6 @@ void MainScene::BuildMenu() {
         {40, 55}, {230, 57}, [this] { ShowJoinDialog(); }, theme::Ink));
     ticket->addChild(Button::Create("玩法与菜谱", {290, 55}, {230, 57}, [this] { ShowHelp(); }, theme::Ink));
     Text(ticket, "双人模式需连接同一局域网", 280, 23, 16, theme::Slate);
-    // 背景音乐开关放在左侧版画右上角，避开餐券的文字和按钮。
-    music_button_ = Button::Create(GameAudio::MusicEnabled() ? "音乐：开" : "音乐：关",
-        {630, 660}, {150, 42}, [this] {
-            GameAudio::ToggleMusic();
-            music_button_->SetText(GameAudio::MusicEnabled() ? "音乐：开" : "音乐：关");
-        }, theme::Ink);
-    addChild(music_button_, 10);
 }
 
 void MainScene::SelectLevel(LevelId level) {
@@ -182,7 +175,13 @@ void MainScene::ShowHelp() {
         }
         Text(help, ingredients, x, 218, 20, theme::Slate);
     }
-    Text(help, "WASD / 方向键移动    空格交互    P 暂停或继续    F11 全屏", 640, 157, 20, theme::Slate);
+    Text(help, "WASD / 方向键移动    空格交互    P 暂停或继续    F11 全屏    M 音乐", 640, 157, 20, theme::Slate);
+    music_button_ = Button::Create(GameAudio::MusicEnabled() ? "音乐：开" : "音乐：关",
+        {260, 67}, {220, 52}, [this] {
+            GameAudio::ToggleMusic();
+            music_button_->SetText(GameAudio::MusicEnabled() ? "音乐：开" : "音乐：关");
+        }, theme::Ink);
+    help->addChild(music_button_);
     help->addChild(Button::Create("明白了", {519, 67}, {242, 60},
         [help] { help->removeFromParent(); }, theme::Orange));
 }
