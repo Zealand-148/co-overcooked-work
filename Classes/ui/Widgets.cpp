@@ -34,6 +34,7 @@ Art StationIcon(StationType type) {
         case StationType::Assembly: return Art::Assembly;
         case StationType::Serving: return Art::Bell;
         case StationType::Trash: return Art::Bin;
+        case StationType::Staging: return Art::Board;
     }
     return Art::Bell;
 }
@@ -231,6 +232,16 @@ void Button::SetFill(Color color) {
     const Size size = getContentSize();
     RoundRect(face_, 0, -4, size.width, size.height, 16, Color4F(theme::Ink));
     RoundRect(face_, 0, 0, size.width, size.height, 16, Color4F(color));
+}
+
+// 监听器随弹窗按钮销毁，按 M 和点按开关会同步更新当前可见文字。
+void AddMusicSwitch(Node* parent, const Vec2& position, const Size& size) {
+    const auto caption = [] { return GameAudio::MusicEnabled() ? "音乐：开" : "音乐：关"; };
+    auto* toggle = Button::Create(caption(), position, size, GameAudio::ToggleMusic, theme::Ink);
+    parent->addChild(toggle);
+    auto* listener = EventListenerCustom::create(GameAudio::kMusicChanged,
+        [toggle, caption](EventCustom*) { toggle->SetText(caption()); });
+    toggle->getEventDispatcher()->addEventListenerWithSceneGraphPriority(listener, toggle);
 }
 
 void AddModalShield(Node* parent) {

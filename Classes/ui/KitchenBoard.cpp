@@ -23,6 +23,7 @@ Node* Group(Node* parent, Vec2 position, int z) {
 
 Color CounterColor(StationType type) {
     switch (type) {
+        case StationType::Staging: return Color(137, 71, 35);
         case StationType::Serving: return theme::Orange;
         case StationType::Assembly: return theme::Lake;
         case StationType::Trash: return theme::Slate;
@@ -32,19 +33,52 @@ Color CounterColor(StationType type) {
     }
 }
 
-// 工位或手中物品不变时复用 Sprite。图标与食材的状态文字分别更新。
-void UpdateIcon(Node* slot, std::optional<Art>& cached, const std::optional<Item>& item) {
+// 模型预渲染成 4×4 正交图集。只在切换姿态或台面状态时切换纹理区域。
+cocos2d::Rect Tile(int index) {
+    return {(index % 4) * 256.f, (index / 4) * 256.f, 256.f, 256.f};
+}
+
+void SetTile(Sprite* sprite, int& cached, int index) {
+    if (cached == index) return;
+    cached = index;
+    sprite->setTextureRect(Tile(index));
+}
+
+Sprite* Prop(Node* parent, int tile, Vec2 at, float size, int layer) {
+    auto* prop = Sprite::create("ingredients.png", Tile(tile));
+    SmoothIcon(prop);
+    prop->setScale(size / 256);
+    prop->setPosition(at);
+    parent->addChild(prop, layer);
+    return prop;
+}
+
+// 生料与成品沿用菜谱插画，切好、熟、焦三排模型按食材编号选列。
+int PreparedTile(const Item& item) {
+    if (item.kind == ItemKind::Food && item.chopped)
+        return static_cast<int>(item.heat)*3 + static_cast<int>(item.ingredient);
+    if (item.kind == ItemKind::Plate && item.foods.size() == 1 &&
+        item.foods.front().ingredient == Ingredient::Greens) return 12;
+    return -1;
+}
+
+void UpdateIcon(Node* slot, int& cached, const std::optional<Item>& item, bool held = false) {
     slot->setVisible(item.has_value());
     if (!item) return;
     const Art icon = ItemIcon(*item);
-    if (cached == icon) return;
-    cached = icon;
+    const int tile = PreparedTile(*item);
+    const int key = tile >= 0 ? tile : 16 + static_cast<int>(icon);
+    if (cached == key) return;
+    cached = key;
     slot->removeAllChildren();
-    auto* ring = DrawNode::create();
-    ring->drawSolidCircle(Vec2::ZERO, 19, 0, 24, Color4F(theme::Ink));
-    ring->drawSolidCircle(Vec2::ZERO, 17, 0, 24, Color4F(theme::Paper));
-    slot->addChild(ring);
-    Icon(slot, icon, 0, 0, 29);
+    if (held) {
+        auto* ring = DrawNode::create();
+        ring->drawSolidCircle(Vec2::ZERO, 17, 0, 28, Color4F(theme::Ink));
+        ring->drawSolidCircle(Vec2::ZERO, 15, 0, 28, Color4F(theme::Paper));
+        slot->addChild(ring);
+    }
+    if (tile >= 0) Prop(slot, tile, Vec2::ZERO, held ? 34 : 56, 3);
+    else Icon(slot, icon, 0, 0, held ? 27 : 43);
 }
 
 }  // namespace
@@ -58,7 +92,8 @@ void KitchenBoard::Attach(Node* parent) {
 int KitchenBoard::StationAt(Vec2 tap, const std::vector<Station>& stations) const {
     for (const auto& s : stations) {
         const auto p = Screen(s.center);
-        if (cocos2d::Rect(p.x - 41, p.y - 46, 82, 87).containsPoint(tap)) return s.id;
+        const auto half = s.half_size * kScale;
+        if (std::abs(tap.x - p.x) <= half.x && std::abs(tap.y - p.y) <= half.y) return s.id;
     }
     return -1;
 }
@@ -113,26 +148,37 @@ void KitchenBoard::DrawFloor(const KitchenLevel& level) {
         leaf->setOpacity(104);
     }
 
-    for (const auto& wall : level.walls) {
-        const Vec2 p = Screen(wall.center);
-        const float dx = wall.half_size.x * kScale, dy = wall.half_size.y * kScale;
-        auto* island = Group(root_, p, 2);
-        Panel(island, -dx, -dy - 4, dx * 2, dy * 2 + 4, theme::Ink);
-        Panel(island, -dx + 2, -dy + 3, dx * 2 - 4, dy * 2 - 5, wood);
-        Panel(island, -dx + 5, -dy + 10, dx * 2 - 10, dy * 2 - 16, theme::Paper, 8);
-        if (spring) {
-            Icon(island, Art::Blossom, -75, 2, 35);
-            Icon(island, Art::Blossom, 75, 2, 35);
-            Text(island, "同 舟 共 济", 0, 3, 22, theme::Blue);
-        } else {
-            Icon(island, Art::Ginkgo, 0, dy - 32, 38);
-            Text(island, wall.center.x < 600 ? "同\n舟" : "共\n济", 0, -14, 25, theme::Ink);
+    for (const kitchen::Rect& planter : level.walls) {
+        const auto p = Screen(planter.center);
+        const auto half = planter.half_size * kScale;
+        auto* box = Group(root_, p, 2);
+        Panel(box, -half.x+2, -half.y, 2*half.x-4, half.y*2, Color(134, 66, 39), 7);
+        Panel(box, -half.x+3, -half.y+8, 2*half.x-6, half.y*2-8, Color(235, 143, 75), 6, 1);
+        for (int n = 0; n < (half.x > 30 ? 2 : 1); ++n) {
+            const float x = half.x > 30 ? (n ? 20.f : -20.f) : 0.f;
+            Prop(box, spring ? 9 : 10, {x, -10}, 52, 2);
+            Prop(box, spring ? 9 : 10, {x, 16}, 50, 3);
         }
+    }
+    for (Vec2 p : {Vec2(266, 267), Vec2(897, 446)}) {
+        Prop(root_, 11, p, 49, 1)->setOpacity(135);
+    }
+    // 台面投影位于路径下方，不会吞掉点击或形成额外的碰撞区。
+    auto* shadows = DrawNode::create();
+    root_->addChild(shadows, 1);
+    for (const auto& s : level.stations) {
+        const auto p = Screen(s.center);
+        const auto half = s.half_size * kScale;
+        RoundRect(shadows, p.x - half.x - 1, p.y - half.y - 7, half.x*2 + 5, half.y*2 + 5,
+                  8, Color4F(.29f, .12f, .05f, .21f));
+        RoundRect(shadows, p.x - half.x, p.y - half.y - 3, half.x*2, half.y*2 + 3,
+                  6, Color4F(.23f, .11f, .04f, .54f));
     }
 }
 
 void KitchenBoard::Build(const GameSnapshot& state) {
     level_ = state.level_id;
+    last_score_ = state.score;
     counters_.clear();
     chefs_.clear();
     root_->removeAllChildren();
@@ -143,37 +189,42 @@ void KitchenBoard::Build(const GameSnapshot& state) {
         Counter c;
         c.root = Group(root_, Screen(station.center), 3);
         c.selection = Group(c.root, Vec2::ZERO, -1);
-        Panel(c.selection, -44, -53, 88, 98, theme::Orange, 19);
-        Panel(c.selection, -41, -50, 82, 92, theme::Gold, 16);
-        Panel(c.root, -33, -30, 66, 64, theme::Ink, 12);
-        Panel(c.root, -31, -26, 62, 58, Color(219, 166, 107), 11);
-        Panel(c.root, -30, -20, 60, 51, theme::Paper, 9);
-        Icon(c.root, StationIcon(station.type), 0, 7, 52);
-        Panel(c.root, -37, -44, 74, 25, CounterColor(station.type), 8, 4);
-        c.status = Text(c.root, StationName(station.type), 0, -31, 17, Color::WHITE);
+        Panel(c.selection, -49, -42, 98, 84, theme::Ink, 10);
+        Panel(c.selection, -47, -40, 94, 80, theme::Gold, 9, 1);
+        c.surface = Sprite::create("counters.png", Tile(0));
+        SmoothIcon(c.surface);
+        c.surface->setScale(station.half_size.x * 2 * kScale / 250.f);
+        c.root->addChild(c.surface);
+        if (station.type == StationType::PorkChopSource || station.type == StationType::GreensSource ||
+            station.type == StationType::DoughSource) {
+            Icon(c.root, StationIcon(station.type), 0, 13, 48);
+        }
+        c.plaque = Group(c.root, {0, -26}, 7);
+        Panel(c.plaque, -35, -11, 70, 21, CounterColor(station.type), 6, 4);
+        c.status = Text(c.plaque, StationName(station.type), 0, 0, 16, Color::WHITE);
         c.progress = DrawNode::create();
         c.root->addChild(c.progress, 6);
-        c.cargo = Group(c.root, {31, 26}, 7);
+        c.cargo = Group(c.root, {0, 11}, 5);
         counters_.push_back(c);
     }
     for (const auto& player : state.players) {
         Chef chef;
-        chef.root = Group(root_, Screen(player.position), 4);
+        chef.root = Group(root_, Screen(player.position), 6);
+        const auto color = player.id == 0 ? theme::Blue : theme::Orange;
         auto* shadow = DrawNode::create();
-        shadow->drawSolidCircle({0, -12}, 31, 0, 24, Color4F(0.13F, 0.10F, 0.05F, 0.25F));
-        shadow->setScaleY(0.46F);
+        shadow->drawSolidCircle({0, 0}, 31, 0, 36, Color4F(.22f, .13f, .08f, .23f));
+        shadow->drawSolidCircle({0, 4}, 28, 0, 36, Color4F(color));
+        shadow->drawSolidCircle({0, 4}, 23, 0, 36, Color4F(theme::Paper));
+        shadow->drawSolidCircle({0, 4}, 21, 0, 36, Color4F(.8f, .66f, .5f, 1));
+        shadow->setPosition(0, -17);
+        shadow->setScaleY(.46f);
         chef.root->addChild(shadow);
-        // 搪瓷托盘式站位环：颜色和碗上的配菜同时区分两名玩家，离线时仍能靠轮廓找到位置。
-        auto* coaster = DrawNode::create();
-        coaster->drawSolidCircle({0, -12}, 27, 0, 32, Color4F(theme::Paper));
-        coaster->drawCircle({0, -12}, 27, 0, 32, false, Color4F(theme::Ink));
-        coaster->drawCircle({0, -12}, 23, 0, 32, false,
-                            Color4F(player.id == 0 ? theme::Blue : theme::Orange));
-        coaster->setScaleY(0.43F);
-        chef.root->addChild(coaster, 0);
-        chef.avatar = Icon(chef.root, player.id == 0 ? Art::ChefBlue : Art::ChefOrange, 0, 12, 64);
-        Panel(chef.root, -23, -37, 46, 21, player.id == 0 ? theme::Blue : theme::Orange, 10, 4);
-        chef.name = Text(chef.root, "", 0, -26, 15, Color::WHITE);
+        chef.avatar = Sprite::create("chefs.png", Tile(0));
+        SmoothIcon(chef.avatar);
+        chef.avatar->setScale(78.f / 256);
+        chef.root->addChild(chef.avatar, 2);
+        chef.name = Text(chef.root, "", 0, -28, 15, Color::WHITE);
+        chef.name->enableOutline(Color4B(color), 2);
         chef.hand = Group(chef.root, {25, 16}, 6);
         chefs_.push_back(chef);
     }
@@ -181,7 +232,18 @@ void KitchenBoard::Build(const GameSnapshot& state) {
 
 void KitchenBoard::UpdateCounter(Counter& c, const Station& s, bool selected) {
     c.selection->setVisible(selected);
+    c.root->setLocalZOrder(selected ? 5 : 3);
+    int tile = static_cast<int>(s.type);
+    if (s.item) {
+        if (s.type == StationType::CuttingBoard) tile = 10;
+        if (s.type == StationType::Assembly) tile = 12;
+        if (s.type == StationType::Stove && !s.item->IsBurnt()) tile = 14;
+    }
+    SetTile(c.surface, c.tile, tile);
     UpdateIcon(c.cargo, c.contents, s.item);
+    c.cargo->setPosition(0, s.type == StationType::Stove ? 16 : 11);
+    c.cargo->setScale(s.type == StationType::Stove ? .84f : 1.f);
+    c.cargo->setRotation(0);
     std::string caption = StationName(s.type);
     c.progress->clear();
     if (s.item && (s.type == StationType::CuttingBoard || s.type == StationType::Stove)) {
@@ -206,26 +268,57 @@ void KitchenBoard::UpdateCounter(Counter& c, const Station& s, bool selected) {
             tint = theme::Red;
             ratio = left / (kBurnSeconds - kCookSeconds);
         }
-        RoundRect(c.progress, -34, 34, 68, 10, 4, Color4F(theme::Ink));
-        RoundRect(c.progress, -32, 36, 64 * std::clamp(ratio, 0.f, 1.f), 6, 3, Color4F(tint));
-        c.cargo->setPosition({39, 8});
+        if (cutting && s.IsProcessing()) {
+            c.cargo->setRotation(9.f * std::sin(s.elapsed * 21.f));
+        } else if (!cutting && !burnt) {
+            // 取自规则时钟，暂停时热气和进度同步冻结。
+            for (int i = 0; i < 3; ++i) {
+                const float u = std::fmod(s.elapsed * 1.45f + i / 3.f, 1.f);
+                c.progress->drawSolidCircle({(i-1)*12.f + 3*std::sin(u*6), 21+u*13},
+                    2.f + u*4, 0, 12, Color4F(1,1,1,1-u));
+            }
+        }
+        RoundRect(c.progress, -34, 33, 68, 10, 4, Color4F(theme::Ink));
+        RoundRect(c.progress, -32, 35, 64 * std::clamp(ratio, 0.f, 1.f), 6, 3, Color4F(tint));
     } else if (s.item) {
-        caption = s.item->kind == ItemKind::Plate ? "有餐盘" : IngredientName(s.item->ingredient);
+        const auto& item = *s.item;
+        if (item.kind == ItemKind::Plate) {
+            caption = item.foods.empty() ? "空盘" : "已装盘";
+            if (item.foods.size() == 1 && item.foods.front().ingredient == Ingredient::Greens) {
+                caption = "青菜盘";
+            }
+        } else {
+            caption = item.IsBurnt() ? "已烧焦" : item.heat == HeatState::Cooked ? "已煮熟" :
+                      item.chopped ? "已切好" : "未切配";
+        }
     }
     c.status->setString(caption);
 }
 
 void KitchenBoard::UpdateChef(Chef& view, const Player& player, bool local, bool playing) {
-    const Vec2 p = Screen(player.position);
+    const Vec2 p = Screen(player.position) + Vec2(0, -6);
     const Vec2 delta = p - view.root->getPosition();
     view.root->setPosition(p);
-    if (delta.x != 0) view.avatar->setFlippedX(delta.x < 0);
-    // 只在实际发生位移时轻微摆动，撞墙、断线或暂停立即停步。
     const bool moving = playing && player.connected && delta.lengthSquared() > 0.01F;
-    view.avatar->setRotation(moving ? 5.f * std::sin((p.x + p.y * 1.4F) * 0.13F) : 0.f);
+    if (moving) view.stride = std::fmod(view.stride + delta.length(), 64.f);
+    const int step = moving ? static_cast<int>(view.stride / 16) : 0;
+    const bool reverse = step == 3;
+    int column = static_cast<int>(player.facing);
+    if (reverse && column % 2 == 1) column = 4 - column;
+    const int row = player.id * 2 + step % 2;
+    SetTile(view.avatar, view.tile, row * 4 + column);
+    view.avatar->setFlippedX(reverse);
+    view.avatar->setPositionY(13.f + (moving ? std::abs(std::sin(view.stride * .09817f))*3 : 0));
     view.avatar->setOpacity(player.connected ? 255 : 118);
-    view.name->setString(!player.connected ? "离线" : local ? "你" : "搭档");
-    UpdateIcon(view.hand, view.contents, player.held_item);
+    view.name->setString(!player.connected ? "离线" : local ? "" : "搭档");
+    UpdateIcon(view.hand, view.contents, player.held_item, true);
+    // 四向持物位置跟随角色，背向时稍偏向一侧以免食物被厨师帽挡住。
+    switch (player.facing) {
+        case Facing::Right: view.hand->setPosition(27, 0); break;
+        case Facing::Left: view.hand->setPosition(-27, 0); break;
+        case Facing::Up: view.hand->setPosition(24, 11); break;
+        case Facing::Down: view.hand->setPosition(0, -8); break;
+    }
 }
 
 // 订单槽位在一局中固定。只有补单、换序时重建对应小票，计时仅更新数字和进度。
@@ -280,19 +373,40 @@ void KitchenBoard::Render(const GameSnapshot& state, int player_id, const Statio
     if (level_ != state.level_id || chefs_.size() != state.players.size() ||
         counters_.size() != state.stations.size()) Build(state);
     for (size_t i = 0; i < state.stations.size(); ++i) {
-        UpdateCounter(counters_[i], state.stations[i], nearest == &state.stations[i]);
+        const Station& station = state.stations[i];
+        Counter& counter = counters_[i];
+        UpdateCounter(counter, station, nearest == &station);
+        // 厨师从南侧靠近时，把可能被帽子挡住的铭牌移到台后。
+        const auto obscured = [&](const Station& s) {
+            return std::any_of(state.players.begin(), state.players.end(), [&](const Player& p) {
+                const float dy = s.center.y - p.position.y;
+                return dy > 0 && dy < 97.f && std::abs(s.center.x - p.position.x) < 67.f;
+            });
+        };
+        // 嘉定的纵向双格同时移牌，避免两张铭牌在拼缝处重叠。
+        const bool blocked = obscured(station) ||
+            std::any_of(state.stations.begin(), state.stations.end(), [&](const Station& other) {
+                return other.center.x == station.center.x &&
+                       station.center.y - other.center.y == station.half_size.y + other.half_size.y &&
+                       obscured(other);
+            });
+        counter.plaque->setPositionY(blocked ? 36.f : -26.f);
+        counter.progress->setPositionY(blocked ? 15.f : 0.f);
+        if (station.type == StationType::Serving && state.score > last_score_ && state.phase == Phase::Playing) {
+            const Vec2 p = Screen(station.center);
+            auto* reward = Text(root_, "+" + std::to_string(state.score - last_score_),
+                                p.x, p.y + 52, 28, theme::Orange);
+            reward->setLocalZOrder(8);
+            reward->enableOutline(Color4B(theme::Paper), 2);
+            reward->runAction(Sequence::create(MoveBy::create(.5f, Vec2(0, 22)),
+                                               FadeOut::create(.3f), RemoveSelf::create(), nullptr));
+        }
     }
     for (size_t i = 0; i < state.players.size(); ++i) {
         const Player& player = state.players[i];
         UpdateChef(chefs_[i], player, player.id == player_id, state.phase == Phase::Playing);
-        // 手持图标朝工位的反方向摆，尽量避开台面和加工进度。
-        if (player.held_item) {
-            const auto* adjacent = NearestStation(player, state.stations);
-            const bool left = adjacent && adjacent->center.x > player.position.x;
-            const bool below = adjacent && adjacent->center.y > player.position.y;
-            chefs_[i].hand->setPosition({left ? -31.f : 31.f, below ? -4.f : 15.f});
-        }
     }
+    last_score_ = state.score;
     UpdateOrders(state.orders);
 }
 

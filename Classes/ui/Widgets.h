@@ -62,6 +62,7 @@ private:
     Color fill_{};
 };
 
+void AddMusicSwitch(cocos2d::Node* parent, const Vec2& position, const cocos2d::Size& size);
 void AddModalShield(cocos2d::Node* parent);
 std::string DescribeItem(const Item* item);
 bool IsValidIpv4(const std::string& host);

@@ -26,11 +26,23 @@ std::string FormatTime(float seconds) {
 // 文案只解释操作意图。是否允许执行、能否得分仍由 GameSession 校验。
 std::string ActionCaption(const Station* station, const Player& player) {
     if (!station) return "交互";
+    const Item* hand = player.held_item ? &*player.held_item : nullptr;
+    const auto source = [hand](Ingredient i) -> std::string {
+        if (!hand) return "取" + IngredientName(i);
+        if (hand->kind == ItemKind::Food && hand->ingredient == i &&
+            !hand->chopped && hand->heat == HeatState::Raw) return "放回原箱";
+        return "手中有物";
+    };
     switch (station->type) {
-        case StationType::PorkChopSource: return "取大排";
-        case StationType::GreensSource: return "取青菜";
-        case StationType::DoughSource: return "取面坯";
-        case StationType::PlateSource: return "取餐盘";
+        case StationType::PorkChopSource: return source(Ingredient::PorkChop);
+        case StationType::GreensSource: return source(Ingredient::Greens);
+        case StationType::DoughSource: return source(Ingredient::Dough);
+        case StationType::PlateSource:
+            if (!hand) return "取餐盘";
+            return hand->kind == ItemKind::Plate && hand->foods.empty() ? "归还空盘" : "手中有物";
+        case StationType::Staging:
+            if (hand) return station->item ? "交换" : "暂存";
+            return station->item ? "取回" : "空台";
         case StationType::Trash: return "丢弃";
         case StationType::Serving: return "出餐";
         case StationType::Assembly:
@@ -38,6 +50,10 @@ std::string ActionCaption(const Station* station, const Player& player) {
             return player.held_item ? "合并装盘" : "拿起";
         case StationType::CuttingBoard:
         case StationType::Stove:
+            if (station->type == StationType::Stove && station->item &&
+                station->item->heat == HeatState::Cooked && hand && hand->kind == ItemKind::Plate)
+                return "直接装盘";
+            if (station->item && hand) return "已占用";
             if (station->IsProcessing()) return "加工中";
             if (station->item) return station->item->IsBurnt() ? "取走焦菜" : "取出";
             return station->type == StationType::Stove ? "加热" : "切配";
@@ -65,7 +81,7 @@ std::optional<Ingredient> MissingIngredient(const Item& plate, const Recipe& rec
 // 一盘大排或面条既能独立交付，也能补青菜做另一道菜。只提示当前有订单的选择，
 // 最终是否匹配仍由规则层判断。未交付的餐盘可以先寄存在装盘台上。
 std::string PlateHint(const Item& plate, const GameSnapshot& state) {
-    if (plate.foods.empty()) return "把空盘和熟食放在同一装盘台";
+    if (plate.foods.empty()) return "端盘去炉灶接熟食，或去装盘台合并";
     std::string ready;
     std::string additions;
     for (const Recipe& recipe : RecipeBook::All()) {
@@ -112,11 +128,14 @@ std::string NextStep(const Player& player, const GameSnapshot& state) {
                 }
             }
         }
-        return "点工位自动走近，亮框后再点一次取放";
+        return "WASD 移动 · E / 空格取放 · 点击工位走近，再点取放";
     }
     if (item->IsBurnt()) return "去回收桶清理焦菜";
     if (item->kind == ItemKind::Plate) return PlateHint(*item, state);
     if (!item->chopped) {
+        if (std::none_of(stations.begin(), stations.end(), [](const Station& s) {
+                return s.type == StationType::CuttingBoard && !s.item;
+            })) return "切配台已占用，可暂存在备料台或放回原箱";
         return item->ingredient == Ingredient::Dough ? "把面坯送到切配台切面，切好再取" :
             "把" + IngredientName(item->ingredient) + "送到切配台，切好再取";
     }
@@ -211,7 +230,6 @@ void KitchenScene::ConnectGuest() {
 void KitchenScene::BuildInterface() {
     scenery_ = Node::create();
     addChild(scenery_, -4);
-    Icon(this, mode_ == PlayMode::Guest ? Art::ChefOrange : Art::ChefBlue, 1195, 498, 71);
     auto* tint = LayerColor::create(Color4B(9, 36, 61, 150), 1280, 720);
     addChild(tint, -3);
     Panel(this, 0, 606, 1280, 114, theme::Ink, 0);
@@ -227,10 +245,20 @@ void KitchenScene::BuildInterface() {
     addChild(mission_card_, 2);
     Panel(this, 1125, 253, 141, 329, theme::Paper, 20);
     role_label_ = Text(this, "", 1195, 551, 20, theme::Blue);
-    Text(this, "手中物品", 1195, 447, 18, theme::Slate);
+    auto* portrait = Sprite::create("chefs.png", cocos2d::Rect(0, mode_ == PlayMode::Guest ? 512.f : 0.f, 256, 256));
+    SmoothIcon(portrait);
+    portrait->setScale(78.f / 256);
+    portrait->setPosition(1195, 496);
+    addChild(portrait, 3);
+    Text(this, "手中物品", 1195, 443, 17, theme::Slate);
     held_label_ = Text(this, "", 1195, 407, 21);
     Panel(this, 1139, 378, 113, 2, theme::Mist, 0);
     network_label_ = Text(this, "", 1195, 314, 18, theme::Lake);
+    Panel(this, 1125, 164, 141, 76, theme::Ink, 16);
+    Text(this, "Shift  冲刺", 1195, 214, 18, theme::Paper);
+    Panel(this, 1140, 183, 111, 11, theme::Slate, 5);
+    stamina_ = DrawNode::create();
+    addChild(stamina_, 2);
     Panel(this, 191, 11, 896, 83, theme::Ink, 20);
     hint_label_ = Text(this, "", 640, 69, 24, theme::Gold);
     event_label_ = Text(this, "", 640, 34, 20, theme::Mist);
@@ -371,7 +399,7 @@ void KitchenScene::BindInput() {
         if (!connected_ || !snapshot_ || !keys_.insert(key).second) return;
         if (key == Key::KEY_P || key == Key::KEY_CAPITAL_P || key == Key::KEY_ESCAPE) {
             if (CanPlay() || snapshot_->phase == Phase::Paused) Send("pause", CanPlay());
-        } else if (CanPlay() && key == Key::KEY_SPACE) {
+        } else if (CanPlay() && (key == Key::KEY_SPACE || key == Key::KEY_E || key == Key::KEY_CAPITAL_E)) {
             Send("interact");
         } else if (CanPlay() && finger_ == -1) {
             ApplyKeys();
@@ -395,7 +423,7 @@ void KitchenScene::ApplyKeys() {
     CancelRoute();
     direction_ = Vec2(x, y).getNormalized();
     stick_->setPosition(kStickCenter + direction_ * kThrow);
-    if (direction_ != last_sent_direction_) SendMovement(direction_, true);
+    SendMovement(direction_, true);
 }
 
 void KitchenScene::SetStick(const Vec2& location) {
@@ -497,8 +525,16 @@ void KitchenScene::RefreshView() {
         if (nearest && target_id_ >= 0 && nearest->id != target_id_) nearest = nullptr;
         held_label_->setString(DescribeItem(player.held_item ? &*player.held_item : nullptr));
         FitText(held_label_, 133);
+        stamina_->clear();
+        RoundRect(stamina_, 1140, 183, 111.f * player.stamina / kStaminaSeconds, 11, 5,
+                  Color4F(player.exhausted ? theme::Orange : theme::Gold));
         if (route_.empty()) {
-            hint_label_->setString(NextStep(player, state));
+            if (nearest && nearest->type == StationType::Trash && player.held_item)
+                hint_label_->setString("丢弃会清空手中物品，想保留请放在备料台");
+            else if (nearest && nearest->type == StationType::Staging)
+                hint_label_->setString("备料台 · 空手取回，持物暂存，双方都有物品时交换");
+            else
+                hint_label_->setString(NextStep(player, state));
         } else {
             for (const auto& s : state.stations) {
                 if (s.id != target_id_) continue;
@@ -602,13 +638,7 @@ void KitchenScene::RefreshPhaseOverlay() {
             if (!guest) modal_->addChild(Button::Create("重新开始", {659, 278}, {256, 68},
                 [this] { Restart(); }, theme::Orange));
             modal_->addChild(Button::Create("返回菜单", {521, 174}, {238, 57}, back, theme::Slate));
-            auto* music = Button::Create(GameAudio::MusicEnabled() ? "音乐：开" : "音乐：关",
-                {640, 105}, {220, 44}, [this] {
-                    GameAudio::ToggleMusic();
-                    music_button_->SetText(GameAudio::MusicEnabled() ? "音乐：开" : "音乐：关");
-                }, theme::Ink);
-            music_button_ = music;
-            modal_->addChild(music);
+            AddMusicSwitch(modal_, {777, 175}, {188, 55});
         } else {
             Text(modal_, snapshot_->won ? "今日目标达成！" : "收餐了，再接再厉", 640, 520, 39,
                  snapshot_->won ? theme::Lake : theme::Orange);
@@ -693,7 +723,9 @@ void KitchenScene::SendMovement(const Vec2& direction, bool force) {
                    (direction - last_sent_direction_).lengthSquared() < 0.0025F)) return;
     resend_timer_ = 0.04F;
     last_sent_direction_ = direction;
-    Send("move", false, direction.x, direction.y);
+    const bool sprint = route_.empty() && direction != Vec2::ZERO &&
+                        (keys_.count(Key::KEY_SHIFT) || keys_.count(Key::KEY_RIGHT_SHIFT));
+    Send("move", sprint, direction.x, direction.y);
 }
 
 void KitchenScene::Notify(const std::string& text) {

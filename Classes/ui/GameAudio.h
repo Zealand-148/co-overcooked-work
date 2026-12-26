@@ -23,6 +23,7 @@ public:
     static bool MusicEnabled();
     static void SetMusicEnabled(bool enabled);
     static void ToggleMusic();
+    static constexpr const char* kMusicChanged = "kitchen.music.changed";
     static void PauseMusic();
     static void ResumeMusic();
 };

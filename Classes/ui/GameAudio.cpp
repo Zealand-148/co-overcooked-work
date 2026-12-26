@@ -5,6 +5,8 @@
 #include <vector>
 
 #include "AudioEngine.h"
+#include "base/CCDirector.h"
+#include "base/CCEventDispatcher.h"
 #include "base/CCUserDefault.h"
 
 USING_NS_CC;
@@ -102,6 +104,9 @@ void GameAudio::Init() {
     if (initialized_) return;
     initialized_ = true;
     music_enabled_ = UserDefault::getInstance()->getBoolForKey("audio_music_enabled", true);
+    // Windows OpenAL 设备必须在 Director 销毁调度器前释放。
+    Director::getInstance()->getEventDispatcher()->addCustomEventListener(Director::EVENT_RESET,
+        [](EventCustom*) { GameAudio::Shutdown(); });
     audio_ok_ = AudioEngine::lazyInit();
     if (!audio_ok_) return;
     for (const char* path : {kUiClick, kPickup, kPlace, kPlate, kChop, kChopLoop, kChopDone,
@@ -114,8 +119,13 @@ void GameAudio::Init() {
 }
 
 void GameAudio::Shutdown() {
+    if (!initialized_) return;
     StopLoops();
     StopMusic();
+    if (audio_ok_) {
+        AudioEngine::stopAll();
+        AudioEngine::end();
+    }
     initialized_ = false;
     audio_ok_ = false;
 }
@@ -138,6 +148,10 @@ void GameAudio::PlayEvent(const std::string& event) {
         PlayAction(kPlate, 0.40F);
     } else if (has("取走装盘台上的物品") || has("物品已放到装盘台")) {
         PlayAction(kPlate, 0.34F);
+    } else if (has("已暂存") || has("已放回") || has("已归还") || has("交换物品")) {
+        PlayAction(kPlace, 0.32F);
+    } else if (has("从备料台取回")) {
+        PlayAction(kPickup, 0.34F);
     } else if (has("取出一个空餐盘")) {
         PlayAction(kPlate, 0.32F);
     } else if (has("取走加工好的食材") || has("取出")) {
@@ -218,6 +232,7 @@ void GameAudio::SetMusicEnabled(bool enabled) {
     } else {
         StopMusic();
     }
+    Director::getInstance()->getEventDispatcher()->dispatchCustomEvent(kMusicChanged);
 }
 
 void GameAudio::ToggleMusic() {
