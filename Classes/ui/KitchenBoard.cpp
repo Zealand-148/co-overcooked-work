@@ -32,7 +32,7 @@ void UpdateIcon(Node* slot, int& cached, const std::optional<Item>& item, bool h
     const int art = item ? int(ItemIcon(*item)) : -1;
     // 半成品也要显示已放入的食材，换料时即使盘子底图相同也要重绘。
     int key = art;
-    if (item && art == int(Art::SinglePlate)) {
+    if (item && art == int(Art::Plates)) {
         for (const auto& food : item->foods)
             key = key * (int(Ingredient::None) + 1) + int(food.ingredient) + 1;
     }
@@ -41,7 +41,7 @@ void UpdateIcon(Node* slot, int& cached, const std::optional<Item>& item, bool h
     slot->removeAllChildren();
     if (!item) return;
     Icon(slot, Art(art), 0, 0, held ? 45.f : 51.f);
-    if (art == int(Art::SinglePlate) && !item->foods.empty()) {
+    if (art == int(Art::Plates) && !item->foods.empty()) {
         const float middle = (item->foods.size() - 1) * .5f;
         for (size_t i = 0; i < item->foods.size(); ++i)
             Icon(slot, ItemIcon(item->foods[i]), (float(i) - middle) * 15, 1, 23.f, 4);

@@ -1,4 +1,4 @@
-[PASS] Station targeting and snapshot agreement
+﻿[PASS] Station targeting and snapshot agreement
 [PASS] Routes to every station on both maps
 [PASS] Island combination and incorrect delivery
 [PASS] Recipes and complete delivery

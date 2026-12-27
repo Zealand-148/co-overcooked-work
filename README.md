@@ -14,7 +14,7 @@
 
 [嘉定封面](docs/screens/v1.3.0/autumn.png) · [食堂菜谱](docs/screens/v1.3.0/help.png) · [学苑食堂](docs/screens/v1.3.0/spring.png) · [秋谷苑](docs/screens/v1.3.0/island.png) · [通关结算](docs/screens/v1.3.0/result.png) · [场景实测日志](docs/screens/v1.3.0/scenes.txt) · [规则测试日志](docs/screens/v1.3.0/rules.txt)
 
-本版沿用 v1.2.1 的两张中岛地图和操作方式，移植了小组成员的通用平台、单盘图标、设备分配与寻路冲刺。见[执行日志](ai-logs/2026-12-27-islands.md)。
+本版沿用 v1.2.1 的两张中岛地图和操作方式，移植了小组成员的通用平台、叠盘外观的单盘实体、设备分配与寻路冲刺。见[执行日志](ai-logs/2026-12-27-islands.md)。
 
 ## 1. 试玩与操作
 
