@@ -1,0 +1,16 @@
+﻿[PASS] Station targeting and snapshot agreement
+[PASS] Routes to every station on both maps
+[PASS] Island combination and incorrect delivery
+[PASS] Recipes and complete delivery
+[PASS] Campus missions, one-time bonuses and reset
+[PASS] Hands, processing, pause, burn and finish
+[PASS] Collisions and invalid input
+[PASS] Four facings, sprint, recovery and collision
+[PASS] Two-chef handoff, exchange, returns and direct plating
+[PASS] Bakery, drinks and two-chef Jiading meals
+[PASS] Process rules, partial plates and overcooking
+[PASS] Order sequence cycling
+[PASS] Protocol and concurrency
+[PASS] Daily menu and dynamic kitchen
+[PASS] Loopback LAN and reconnect
+940 assertions passed

@@ -1,6 +1,7 @@
 #include "KitchenMap.h"
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <queue>
 #include <stdexcept>
@@ -24,29 +25,21 @@ Station MakeStation(int id, StationType type, float x, float y) {
 void AddSharedSources(std::vector<Station>* stations) {
     using T = StationType;
     *stations = {
-        MakeStation(1, T::PorkChopSource, 100, 524),
-        MakeStation(2, T::GreensSource, 190, 524),
-        MakeStation(3, T::DoughSource, 280, 524),
-        MakeStation(22, T::Oven, 370, 524),
-        MakeStation(23, T::Staging, 460, 524),
-        MakeStation(5, T::CuttingBoard, 550, 524),
-        MakeStation(13, T::Staging, 640, 524),
-        MakeStation(14, T::Soup, 730, 524),
-        MakeStation(6, T::Stove, 820, 524),
-        MakeStation(17, T::PlateSource, 910, 524),
-        MakeStation(24, T::Wok, 1000, 524),
-        MakeStation(19, T::Customer, 45, 345),
-        MakeStation(25, T::Staging, 45, 273),
-        MakeStation(9, T::Serving, 45, 201),
-        MakeStation(4, T::PlateSource, 270, 60),
-        MakeStation(12, T::Staging, 360, 60),
-        MakeStation(8, T::Assembly, 450, 60),
-        MakeStation(26, T::Mixer, 540, 60),
-        MakeStation(20, T::TeaSource, 630, 60),
-        MakeStation(21, T::Brewer, 720, 60),
-        MakeStation(27, T::Assembly, 810, 60),
-        MakeStation(33, T::Seasoning, 900, 60),
-        MakeStation(7, T::Trash, 1040, 60),
+        // 顶排：两个相邻切配台居中；炉灶、炒锅夹着备用16 号位，做哪类多就补哪类。
+        MakeStation(22, T::Oven, 135, 524),
+        MakeStation(23, T::Staging, 225, 524),
+        MakeStation(5, T::CuttingBoard, 315, 524),
+        MakeStation(13, T::CuttingBoard, 405, 524),
+        MakeStation(14, T::Soup, 495, 524),
+        MakeStation(29, T::Staging, 585, 524),
+        MakeStation(6, T::Stove, 675, 524),
+        MakeStation(17, T::Staging, 765, 524),
+        MakeStation(24, T::Wok, 855, 524),
+        MakeStation(21, T::Brewer, 945, 524),
+        // 左列接住顶排和底排，调理台、接单口、出餐口也在同一张连续台面上。
+        MakeStation(26, T::Mixer, 45, 452),
+        MakeStation(19, T::Customer, 45, 380),
+        MakeStation(9, T::Serving, 45, 308),
     };
 }
 
@@ -55,6 +48,50 @@ float EdgeDistanceSquared(const Vec2& position, const Station& station) {
     const float dx = std::max(std::abs(position.x - station.center.x) - station.half_size.x, 0.0F);
     const float dy = std::max(std::abs(position.y - station.center.y) - station.half_size.y, 0.0F);
     return dx * dx + dy * dy;
+}
+
+// 按做一道菜实际用到的加工次数统计灶具工作量。递归只沿配方依赖向下。
+int CookerUses(Ingredient ingredient, StationType type, int depth = 0) {
+    if (depth > 32 || ingredient == Ingredient::None || ingredient == Ingredient::Burnt) return 0;
+    int uses = 0;
+    for (const Process& process : Processes()) {
+        if (process.output != ingredient) continue;
+        if (process.station == type) ++uses;
+        uses += CookerUses(process.first, type, depth + 1);
+        if (process.second != Ingredient::None) uses += CookerUses(process.second, type, depth + 1);
+    }
+    return uses;
+}
+
+// 平局时顺序靠前的灶具优先，保证同一份菜单总是生成同一套厨房。
+StationType PrimaryCooker(const std::vector<RecipeId>& menu) {
+    using T = StationType;
+    static constexpr T order[]{T::Stove, T::Wok, T::Fryer, T::Soup,
+                               T::Steamer, T::Oven, T::RiceCooker, T::Glaze};
+    T best = T::Staging;
+    int best_uses = 0;
+    for (T type : order) {
+        int uses = 0;
+        for (RecipeId id : menu) {
+            for (const Item& food : RecipeBook::Get(id).required_foods)
+                uses += CookerUses(food.ingredient, type);
+        }
+        if (uses > best_uses) {
+            best_uses = uses;
+            best = type;
+        }
+    }
+    return best;
+}
+
+// 可选菜越少，单道菜越需要撑起营业额。结果按 5 元取整。
+int TargetRevenueForMenu(const std::vector<RecipeId>& menu) {
+    int sum = 0;
+    for (RecipeId id : menu) sum += RecipeBook::Get(id).price;
+    const double factor = menu.size() == 1 ? 5.0 : menu.size() == 2 ? 3.0 :
+                          menu.size() == 3 ? 2.2 : 2.0;
+    const long raw = std::lround(static_cast<double>(sum) * factor);
+    return static_cast<int>(((raw + 2) / 5) * 5);
 }
 
 }  // namespace
@@ -254,7 +291,6 @@ std::vector<StationType> RequiredStationTypes(const std::vector<RecipeId>& menu)
             RecipeBook::Matches(Item::Food(recipe.required_foods.front().ingredient), recipe.id);
         if (!direct) {
             add(StationType::PlateSource);
-            add(StationType::Assembly);
         }
     }
     return required;
@@ -283,17 +319,23 @@ KitchenLevel BuildLevel(LevelId id, const std::vector<RecipeId>& menu) {
         level.mission_name = "校友返校";
         level.mission_note = "走过国立柱，还想吃大排配青菜。";
         level.stations.insert(level.stations.end(), {
-            MakeStation(34, T::TomatoSource, 90, 60),
-            MakeStation(35, T::EggSource, 180, 60),
-            MakeStation(36, T::RiceSource, 1075, 398),
-            MakeStation(37, T::RiceCooker, 1075, 326),
-            MakeStation(11, T::CuttingBoard, 1075, 254),
-            MakeStation(38, T::Staging, 1075, 182),
-            MakeStation(15, T::Staging, 380, 290),
-            MakeStation(10, T::Assembly, 470, 290),
-            MakeStation(16, T::Staging, 560, 290),
-            MakeStation(28, T::Assembly, 650, 290),
-            MakeStation(29, T::Staging, 740, 290),
+            MakeStation(30, T::Staging, 45, 236),
+            MakeStation(1, T::PorkChopSource, 45, 164),
+            MakeStation(2, T::GreensSource, 135, 92),
+            MakeStation(3, T::DoughSource, 225, 92),
+            MakeStation(20, T::TeaSource, 315, 92),
+            MakeStation(34, T::TomatoSource, 405, 92),
+            MakeStation(35, T::EggSource, 495, 92),
+            MakeStation(36, T::RiceSource, 585, 92),
+            MakeStation(7, T::Trash, 675, 92),
+            MakeStation(4, T::PlateSource, 765, 92),
+            MakeStation(8, T::Staging, 855, 92),
+            MakeStation(33, T::Seasoning, 945, 92),
+            MakeStation(56, T::Staging, 1035, 452),
+            MakeStation(41, T::Staging, 1035, 380),
+            MakeStation(37, T::RiceCooker, 1035, 308),
+            MakeStation(11, T::CuttingBoard, 1035, 236),
+            MakeStation(57, T::Staging, 1035, 164),
         });
         level.spawn_points = {{390, 420}, {390, 160}};
     } else if (id == LevelId::IslandKitchen) {
@@ -304,35 +346,67 @@ KitchenLevel BuildLevel(LevelId id, const std::vector<RecipeId>& menu) {
         level.mission_recipe = R::NanchangNoodles;
         level.mission_name = "图书馆夜读";
         level.mission_note = "刚从嘉图出来，来碗南昌炒面！";
-        // 双岛分别提供烘焙和切配，靠走道的每一侧都有能交接的格子。
         level.stations.insert(level.stations.end(), {
-            MakeStation(11, T::CuttingBoard, 355, 326),
-            MakeStation(15, T::Staging, 445, 326),
-            MakeStation(16, T::Staging, 355, 254),
-            MakeStation(10, T::Assembly, 445, 254),
-            MakeStation(28, T::Staging, 675, 326),
-            MakeStation(29, T::Oven, 765, 326),
-            MakeStation(30, T::Assembly, 675, 254),
-            MakeStation(31, T::Staging, 765, 254),
-            MakeStation(32, T::Brewer, 1075, 420),
-            MakeStation(34, T::WingSource, 90, 60),
-            MakeStation(35, T::RibSource, 180, 60),
-            MakeStation(36, T::MinceSource, 1075, 348),
-            MakeStation(37, T::EggSource, 1075, 276),
-            MakeStation(38, T::Steamer, 1075, 204),
-            MakeStation(39, T::Fryer, 265, 326),
-            MakeStation(40, T::Glaze, 265, 254),
+            MakeStation(2, T::GreensSource, 45, 236),
+            MakeStation(30, T::Staging, 45, 164),
+            MakeStation(1, T::PorkChopSource, 270, 236),
+            MakeStation(3, T::DoughSource, 135, 92),
+            MakeStation(20, T::TeaSource, 225, 92),
+            MakeStation(34, T::WingSource, 315, 92),
+            MakeStation(35, T::RibSource, 405, 92),
+            MakeStation(36, T::MinceSource, 495, 92),
+            MakeStation(37, T::EggSource, 585, 92),
+            MakeStation(7, T::Trash, 675, 92),
+            MakeStation(4, T::PlateSource, 765, 92),
+            MakeStation(11, T::CuttingBoard, 855, 92),
+            MakeStation(33, T::Seasoning, 945, 92),
+            // 右侧五格主列：收汁锅与油炸锅的备用位在正上方，蒸笼的备用位在正上方，
+            // 油炸锅和蒸笼共用中间一格——哪道菜多用就补成哪一种。
+            MakeStation(40, T::Glaze, 1035, 452),
+            MakeStation(8, T::Staging, 1035, 380),
+            MakeStation(39, T::Fryer, 1035, 308),
+            MakeStation(41, T::Staging, 1035, 236),
+            MakeStation(38, T::Steamer, 1035, 164),
         });
         level.spawn_points = {{235, 414}, {880, 163}};
+    }
+    // 稳留三个切配台：共享的 5 与 13 相邻，各校区原有的 11 独立。
+    // 灶具部分把“用得最多”的一种补到两个，备用格不用时仍是普通平台。
+    const auto primary = PrimaryCooker(menu);
+    auto set_type = [&](int id, T type) {
+        for (Station& station : level.stations) {
+            if (station.id == id) {
+                station.type = type;
+                return;
+            }
+        }
+    };
+    int primary_count = 0;
+    for (const Station& station : level.stations) {
+        if (station.type == primary) ++primary_count;
+    }
+    // 备用格都紧贴在对应灶具旁边，不用的菜单里自动变回普通平台。
+    switch (primary_count < 2 ? primary : T::Staging) {
+        case T::Stove: set_type(17, T::Stove); break;
+        case T::Wok: set_type(17, T::Wok); break;
+        case T::Soup: set_type(29, T::Soup); break;
+        case T::Oven: set_type(23, T::Oven); break;
+        case T::RiceCooker: set_type(41, T::RiceCooker); break;
+        case T::Fryer: set_type(41, T::Fryer); break;
+        case T::Steamer: set_type(41, T::Steamer); break;
+        case T::Glaze: set_type(8, T::Glaze); break;
+        default: break;
     }
     const auto required = RequiredStationTypes(menu);
     for (Station& station : level.stations) {
         const bool structural = station.type == T::Customer || station.type == T::Serving ||
                                 station.type == T::Trash || station.type == T::Staging;
-        if (!structural && std::find(required.begin(), required.end(), station.type) == required.end()) {
+        if (!structural && station.type != T::CuttingBoard &&
+            std::find(required.begin(), required.end(), station.type) == required.end()) {
             station.type = T::Staging;
         }
     }
+    if (menu.size() <= 4) level.target_revenue = TargetRevenueForMenu(menu);
     return level;
 }
 
@@ -356,10 +430,9 @@ std::string StationName(StationType type) {
         case StationType::PlateSource: return "餐盘架";
         case StationType::CuttingBoard: return "切配台";
         case StationType::Stove: return "炉灶";
-        case StationType::Assembly: return "装盘台";
         case StationType::Serving: return "出餐口";
         case StationType::Trash: return "回收桶";
-        case StationType::Staging: return "备料台";
+        case StationType::Staging: return "平台";
         case StationType::Customer: return "接单口";
         case StationType::TeaSource: return "茶底箱";
         case StationType::Brewer: return "饮料机";

@@ -86,7 +86,7 @@ bool Station::IsProcessing() const {
 // 接收快照时也按同一张规则表校验，避免凭空多出份数或错误的双料组合。
 bool ValidBatch(const Station& s) {
     const bool idle = s.second == I::None && s.portions == 0 && s.elapsed == 0;
-    if (!s.item || s.type == T::Staging || s.type == T::Assembly) return idle;
+    if (!s.item || s.type == T::Staging) return idle;
     if (s.item->kind != ItemKind::Food) return false;
     if (s.item->IsBurnt()) {
         return idle && std::any_of(Processes().begin(), Processes().end(),

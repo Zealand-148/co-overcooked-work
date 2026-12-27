@@ -57,7 +57,8 @@ void MoveTo(GameSession& session, float target_x, float target_y) {
         session.SetDirection(0, dx / distance, dy / distance);
         session.Tick(std::min(0.025F, distance / kPlayerSpeed));
     }
-    throw std::runtime_error("Navigation could not reach requested test waypoint");
+    throw std::runtime_error("Navigation could not reach requested test waypoint (" +
+                             std::to_string(target_x) + ", " + std::to_string(target_y) + ")");
 }
 
 // 重载让测试既能指定单个点，也能按顺序经过多个拐点绕开障碍。
@@ -71,6 +72,8 @@ void MoveTo(GameSession& session, std::initializer_list<Vec2> waypoints) {
 
 const Player& PlayerState(GameSession& session) { return session.players().at(0); }
 
+bool FollowRoute(GameSession& session, int station_id, int seat);
+
 // 验证 UI 与规则共用的指向结果，尤其是触及范围边界及多个工位完全等距时。
 void TestStationTargeting() {
     GameSession session(LevelId::SunnyKitchen);
@@ -79,7 +82,7 @@ void TestStationTargeting() {
     Check(!NearestStation(PlayerState(session), stations) &&
           session.Interact(0).code == RejectCode::OutOfRange,
           "A player away from counters must see no target and cannot interact");
-    MoveTo(session, {110, 450});
+    Check(FollowRoute(session, 1, 0), "The test chef must be able to reach the pork box");
     const auto snapshot = SnapshotFromJson(SnapshotToJson(session, 1));
     const Station* target = NearestStation(snapshot.players[0], snapshot.stations);
     Check(target && target->type == StationType::PorkChopSource &&
@@ -170,7 +173,8 @@ ActionResult Visit(GameSession& s, int id, int seat = 0) {
 
 void Use(GameSession& s, int id, int seat = 0) {
     const auto action = Visit(s, id, seat);
-    Check(action.accepted, "Station #" + std::to_string(id) + ": " + action.message);
+    Check(action.accepted, "Station #" + std::to_string(id) + ": " + action.message +
+          " (remaining " + std::to_string(s.remaining_seconds()) + ")");
 }
 
 void Cook(GameSession& s, int source) {
@@ -198,10 +202,10 @@ void TestRecipesAndDelivery() {
     Use(session, 4);
     Use(session, 8);
     Cook(session, 1);
-    Check(FollowRoute(session, 8), "Must reach assembly");
+    Check(FollowRoute(session, 8), "Must reach a staging platform");
     const ActionResult combined = session.Interact(0);
     Check(combined.accepted && combined.message.find(RecipeBook::Get(RecipeId::BraisedChop).name) !=
-          std::string::npos, "Assembly feedback must name the plate now held by the player");
+          std::string::npos, "Platform feedback must name the plate now held by the player");
     Check(RecipeBook::Matches(*PlayerState(session).held_item, RecipeId::BraisedChop),
           "Plate should exactly match braised pork chop");
     Use(session, 9);
@@ -253,27 +257,29 @@ void ProcessAt(GameSession& s, int id, float seconds) {
 void TestIslandCombination() {
     using I = Ingredient;
     using R = RecipeId;
-    GameSession s(LevelId::IslandKitchen);
+    GameSession s(LevelId::IslandKitchen, 1, {R::SeaweedWing, R::SweetRibs, R::SoyEgg});
     s.StartGame(0);
-    for (int i = 0; i < 4; ++i) Use(s, 19);
+    Use(s, 19);
     Use(s, 34);
     Check(!Visit(s, 39).accepted, "Wings need scoring");
     ProcessAt(s, 11, 2.5f);
     ProcessAt(s, 39, 5);
     Check(!Visit(s, 9).accepted && PlayerState(s).held_item->ingredient == I::FriedWing, "Season wings first");
     ProcessAt(s, 33, 1.5f);
-    Use(s, 8); Use(s, 4); Use(s, 8); Use(s, 9);
+    Use(s, 30); Use(s, 4); Use(s, 30); Use(s, 9);
     Check(s.revenue() == 13, "Wing sale");
+    Use(s, 19);
     Use(s, 35); ProcessAt(s, 11, 2.5f); ProcessAt(s, 39, 5);
     Check(!Visit(s, 33).accepted, "Ribs cannot use wing seasoning");
     ProcessAt(s, 40, 4);
-    Use(s, 8); Use(s, 4); Use(s, 8); Use(s, 9);
+    Use(s, 30); Use(s, 4); Use(s, 30); Use(s, 9);
     Check(s.revenue() == 27, "Ribs sale");
+    Use(s, 19);
     Use(s, 36); Use(s, 26); Use(s, 37); ProcessAt(s, 26, 2);
     Use(s, 38); Advance(s, 14); Use(s, 38);
     Check(PlayerState(s).held_item->ingredient == I::SteamedEgg, "Steamer keeps warm");
     ProcessAt(s, 33, 1);
-    Use(s, 8); Use(s, 4); Use(s, 8);
+    Use(s, 30); Use(s, 4); Use(s, 30);
     Check(RecipeBook::Matches(*PlayerState(s).held_item,R::SoyEgg), "Soy dressing completes egg");
     Use(s, 9);
     Check(s.revenue() == 39, "Steamed egg sale");
@@ -309,14 +315,14 @@ ActionResult ServeMissionDish(GameSession& s) {
     }
     Use(s,2); ProcessAt(s,5,2.5f); ProcessAt(s,14,3);
     if (sunny) {
-        Use(s,10); Use(s,17); Use(s,10); Use(s,37);
+        Use(s,30); Use(s,4); Use(s,30); Use(s,37);
         const auto snap = SnapshotFromJson(SnapshotToJson(s,1));
         Check(NearestStation(snap.players[0],snap.stations)->portions == 2 &&
               !RecipeBook::Matches(*PlayerState(s).held_item, RecipeId::AlumniCombo),
               "Two spare rice portions, partial plate");
-        Use(s,10); Cook(s,1); Use(s,10);
+        Use(s,30); Cook(s,1); Use(s,30);
     } else {
-        ProcessAt(s,24,5); Use(s,10); Use(s,17); Use(s,10);
+        ProcessAt(s,24,5); Use(s,30); Use(s,4); Use(s,30);
     }
     Check(RecipeBook::Matches(*PlayerState(s).held_item,s.level().mission_recipe), "Mission dish");
     return Visit(s,9);
@@ -354,7 +360,7 @@ void TestCampusMissions() {
             Use(s,20); ProcessAt(s,21,3); Use(s,8); Use(s,4); Use(s,8); Use(s,8);
             Use(s,3); ProcessAt(s,22,5); Use(s,8); Use(s,9);
         } else {
-            Use(s,37); Use(s,12); Use(s,37); Use(s,15);
+            Use(s,37); Use(s,56); Use(s,37); Use(s,8);
             Check(!Visit(s,37).accepted, "Rice batch exhausted");
         }
         for (int i=0; i<3; ++i) Use(s,19);
@@ -375,14 +381,14 @@ void TestHandsProcessingBurnAndRestart() {
     const int revenue = session.revenue();
     Check(session.Interact(0).accepted && !PlayerState(session).held_item, "Can return untouched pork");
     Check(session.Interact(0).accepted, "Can fetch pork again");
-    MoveTo(session, {220, 450});
+    Check(FollowRoute(session, 2), "The chef must be able to reach the greens crate");
     Check(session.Interact(0).code == RejectCode::HandsFull, "Cannot return pork to a greens crate");
     Check(PlayerState(session).held_item->ingredient == original.ingredient && session.revenue() == revenue,
           "Rejected command cannot mutate hand or revenue");
-    MoveTo(session, {780, 450});
+    Check(FollowRoute(session, 6), "The chef must be able to reach the stove");
     Check(session.Interact(0).code == RejectCode::NeedsFood, "Heating must require prior chopping");
     Check(PlayerState(session).held_item.has_value(), "Invalid stove operation cannot consume food");
-    MoveTo(session, {560, 450});
+    Check(FollowRoute(session, 5), "The chef must be able to reach the cutting board");
     session.Interact(0);
     Advance(session, 1.0F);
     const Station* board = NearestStation(PlayerState(session), session.stations());
@@ -391,7 +397,7 @@ void TestHandsProcessingBurnAndRestart() {
           "An accidental second tap must keep the chopping progress");
     Advance(session, 1.6F);
     Check(session.Interact(0).accepted, "Chopping should finish without restarting the timer");
-    MoveTo(session, {780, 450});
+    Check(FollowRoute(session, 6), "The chef must be able to return to the stove");
     session.Interact(0);
     Advance(session, 3.0F);
     const Station* stove = NearestStation(PlayerState(session), session.stations());
@@ -437,11 +443,10 @@ void TestCollisionsAndInvalidInput() {
     session.SetDirection(0, 0.0F, 1.0F);
     Advance(session, 1.0F);
     Check(PlayerState(session).position.y <= 470.01F, "Station collision must block crossing");
-    MoveTo(session, {390, 450});
-    MoveTo(session, {560, 390});
+    MoveTo(session, {560, 220});
     session.SetDirection(0, 0.0F, -1.0F);
     Advance(session, 1.0F);
-    Check(PlayerState(session).position.y >= 343.9F, "Wall collision must block crossing");
+    Check(PlayerState(session).position.y >= 145.9F, "Counter row must block crossing");
     session.SetDirection(0, std::numeric_limits<float>::quiet_NaN(),
                        std::numeric_limits<float>::infinity());
     session.SetDirection(0, 100.0F, 100.0F);
@@ -499,9 +504,9 @@ void TestProtocolAndRoomConcurrency() {
 
     // 玩家下标、碰撞盒、计时器都直接驱动界面，应在反序列化阶段拒绝失真的快照。
     const Json baseline = SnapshotToJson(session, 4);
-    Check(kProtocolVersion == 5 && !snapshot.mission_completed &&
+    Check(kProtocolVersion == 6 && !snapshot.mission_completed &&
           snapshot.orders.at(1).recipe == RecipeId::SweetRibs,
-          "Protocol five must carry campus dishes, daily menu and a pending mission");
+          "Protocol six must carry campus dishes, daily menu and a pending mission");
     CheckInvalid([] { DecodeMessage(R"({"protocol":2,"type":"join"})"); }, "V2 cannot infer new counters");
     CheckInvalid([] { DecodeMessage(R"({"protocol":3,"type":"join"})"); }, "V3 cannot interpret orders");
     CheckInvalid([] { DecodeMessage(R"({"protocol":4,"type":"join"})"); }, "V4 cannot infer the daily menu");
@@ -697,15 +702,15 @@ void TestHandoffAndPlating() {
     const auto& host = session.players()[0].held_item;
     const auto& guest = session.players()[1].held_item;
     Use(session, 19, 1);
-    Check(use(0, 1).accepted && use(0, 15).accepted && !host, "Host stages raw pork");
-    Check(use(1, 4).accepted && use(1, 15).accepted && guest && guest->kind == ItemKind::Food &&
+    Check(use(0, 1).accepted && use(0, 30).accepted && !host, "Host stages raw pork");
+    Check(use(1, 4).accepted && use(1, 30).accepted && guest && guest->kind == ItemKind::Food &&
           guest->ingredient == Ingredient::PorkChop, "Guest swaps empty plate for host ingredient");
     const auto snap = SnapshotFromJson(SnapshotToJson(session, 123));
     const auto* slot = NearestStation(snap.players[0], snap.stations);
     Check(slot && slot->item && slot->item->kind == ItemKind::Plate, "Snapshot preserves swapped plate");
-    Check(use(0, 15).accepted && host && host->kind == ItemKind::Plate, "Other chef can collect plate");
+    Check(use(0, 30).accepted && host && host->kind == ItemKind::Plate, "Other chef can collect plate");
     Check(use(1, 1).accepted && !guest, "Guest can put the untouched pork back");
-    Check(!use(1, 15).accepted && !guest, "An empty slot does not duplicate the plate");
+    Check(!use(1, 30).accepted && !guest, "An empty slot does not duplicate the plate");
     Check(use(1, 1).accepted && guest, "Retrieve new pork");
     Check(use(0, 4).accepted && !host, "Empty plate can be returned");
     Check(use(1, 5).accepted && !guest, "Guest starts chopping");
@@ -715,16 +720,17 @@ void TestHandoffAndPlating() {
     Advance(session, kCutSeconds);
     Check(use(1, 5).accepted && guest && guest->ingredient == Ingredient::Tenderized, "Chopped item retains state");
     Check(!use(1, 1).accepted && guest && guest->ingredient == Ingredient::Tenderized, "Do not return cut food to the raw supply");
+    Check(use(0, 4).accepted && use(0, 29).accepted && !host, "Put a clean plate on a platform near stoves");
     Check(use(1, 6).accepted && !guest, "Put pork on the stove");
-    Check(use(0, 17).accepted && use(0, 16).accepted && !host, "Stage a clean plate near stoves");
-    Check(use(0, 16).accepted && host && host->foods.empty(), "Retrieve clean plate");
     const Station* stove = NearestStation(session.players()[1], session.stations());
     Check(stove && stove->item && stove->elapsed < kBurnSeconds, "Prepared food should be reachable");
     Advance(session, std::max(0.f, kCookSeconds - stove->elapsed) + .1f);
-    Check(use(0, 6).accepted && host && RecipeBook::Matches(*host, RecipeId::BraisedChop) &&
-          !stove->item && stove->elapsed == 0, "A held plate collects a cooked item directly");
-    Check(!use(0, 17).accepted && host && host->foods.size() == 1, "A loaded plate cannot be returned");
-    Check(use(0, 16).accepted && use(1, 16).accepted && guest &&
+    Check(use(0, 6).accepted && host && host->kind == ItemKind::Food && !stove->item && stove->elapsed == 0,
+          "Empty-handed chef takes the cooked chop");
+    Check(use(0, 29).accepted && host && host->kind == ItemKind::Plate &&
+          RecipeBook::Matches(*host, RecipeId::BraisedChop), "Cooked food joins the staged clean plate");
+    Check(!use(0, 4).accepted && host && host->foods.size() == 1, "A loaded plate cannot be returned");
+    Check(use(0, 29).accepted && use(1, 29).accepted && guest &&
           RecipeBook::Matches(*guest, RecipeId::BraisedChop), "Plated dish survives handoff");
     Check(use(1, 9).accepted && !guest && session.revenue() == 12, "Teammate can serve exactly once");
 }
@@ -765,7 +771,7 @@ void TestProcessEdges() {
     Use(s,36);
     ProcessAt(s,26,2);
     Check(PlayerState(s).held_item->ingredient == I::MeatMix, "Can mix meat after beating the egg");
-    Use(s,12);
+    Use(s,30);
     Use(s,3); ProcessAt(s,5,2.5f); Use(s,14);
     s.Tick(11);
     Use(s,14);
@@ -855,16 +861,16 @@ void TestBakery() {
     Check(j.orders()[2].recipe == RecipeId::TeaSet && j.orders().back().recipe == RecipeId::ChopBun,
           "Jiading adds two bakery recipes");
     Use(j, 20, 1);
-    Use(j, 32, 1);
+    Use(j, 21, 1);
     Use(j, 3);
-    Use(j, 29);
+    Use(j, 22);
     Advance(j, 5.1f);
-    Use(j, 29);
+    Use(j, 22);
     Use(j, 30);
-    Use(j, 17);
+    Use(j, 4);
     Use(j, 30);
     Use(j, 30);
-    Use(j, 32, 1);
+    Use(j, 21, 1);
     Use(j, 30, 1);
     auto snap = SnapshotFromJson(SnapshotToJson(j, 321));
     Check(snap.next_customer == 9 && RecipeBook::Matches(*snap.players[1].held_item, RecipeId::TeaSet),
@@ -950,11 +956,10 @@ void TestDailyMenuAndDynamicKitchen() {
               count_type(full, StationType::CuttingBoard) &&
           count_type(only_chop, StationType::Stove) == count_type(full, StationType::Stove) &&
           count_type(only_chop, StationType::PlateSource) > 0 &&
-          count_type(only_chop, StationType::Assembly) > 0 &&
           count_type(only_chop, StationType::Customer) == 1 &&
           count_type(only_chop, StationType::Serving) == 1 &&
           count_type(only_chop, StationType::Trash) == 1,
-          "A plated dish keeps cutting, stove, plates and assembly but not unrelated tools");
+          "A plated dish keeps cutting, stove and plates, while staging platforms handle assembly");
     Check(count_type(only_chop, StationType::Staging) > count_type(full, StationType::Staging),
           "Removed appliances must add to the visible staging counters");
 
@@ -962,12 +967,12 @@ void TestDailyMenuAndDynamicKitchen() {
     Check(count_type(milk_only, StationType::TeaSource) == 1 &&
           count_type(milk_only, StationType::Brewer) == 1 &&
           count_type(milk_only, StationType::PlateSource) == 0 &&
-          count_type(milk_only, StationType::Assembly) == 0 &&
-          count_type(milk_only, StationType::CuttingBoard) == 0 &&
+          count_type(milk_only, StationType::CuttingBoard) ==
+              count_type(full, StationType::CuttingBoard) &&
           count_type(milk_only, StationType::Stove) == 0 &&
           count_type(milk_only, StationType::Trash) == 1 &&
           count_type(milk_only, StationType::Staging) > count_type(full, StationType::Staging),
-          "Direct-delivery milk tea needs only tea, brewer and structural counters");
+          "Milk tea keeps the three fixed cutting boards but drops plates and cooking tools");
     const auto full_island = BuildLevel(LevelId::IslandKitchen);
     const auto island_four = BuildLevel(LevelId::IslandKitchen,
         {RecipeId::SeaweedWing, RecipeId::SweetRibs, RecipeId::NanchangNoodles, RecipeId::TeaSet});
@@ -975,12 +980,12 @@ void TestDailyMenuAndDynamicKitchen() {
           count_type(island_four, StationType::RibSource) == 1 &&
           count_type(island_four, StationType::DoughSource) == 1 &&
           count_type(island_four, StationType::GreensSource) == 1 &&
-          count_type(island_four, StationType::Fryer) == 1 &&
+          count_type(island_four, StationType::Fryer) == 2 &&
           count_type(island_four, StationType::Glaze) == 1 &&
           count_type(island_four, StationType::Seasoning) == 1 &&
           count_type(island_four, StationType::Soup) == 1 &&
           count_type(island_four, StationType::Wok) == 1 &&
-          count_type(island_four, StationType::Oven) == count_type(full_island, StationType::Oven) &&
+          count_type(island_four, StationType::Oven) == 1 &&
           count_type(island_four, StationType::CuttingBoard) ==
               count_type(full_island, StationType::CuttingBoard) &&
           count_type(island_four, StationType::TeaSource) == 1 &&
@@ -1021,7 +1026,7 @@ void TestDailyMenuAndDynamicKitchen() {
     Use(mission_session, 19);
     Json baseline = SnapshotToJson(mission_session, 4);
     Check(baseline["menu"].size() == 1 && baseline["menu"][0] == static_cast<int>(RecipeId::BraisedChop),
-          "Protocol five writes the daily menu into snapshots");
+          "Protocol six writes the daily menu into snapshots");
     Check(SnapshotFromJson(baseline).menu == std::vector<RecipeId>{RecipeId::BraisedChop},
           "A reduced daily menu survives a protocol round trip");
     Json forged_mission = baseline;
@@ -1035,7 +1040,7 @@ void TestDailyMenuAndDynamicKitchen() {
                  "An order outside the selected daily menu must be rejected");
     Json missing_menu = baseline;
     missing_menu.erase("menu");
-    CheckInvalid([&] { SnapshotFromJson(missing_menu); }, "Protocol five requires the daily menu field");
+    CheckInvalid([&] { SnapshotFromJson(missing_menu); }, "Protocol six requires the daily menu field");
     Json bad_menu = baseline;
     bad_menu["menu"] = std::vector<int>{};
     CheckInvalid([&] { SnapshotFromJson(bad_menu); }, "A snapshot cannot carry an empty menu");
@@ -1152,7 +1157,7 @@ void TestLanTransport() {
     }
     Check(saw_sprint, "TCP snapshot must report actual guest facing and sprint cost");
     // 房主从四平路出生点向左走到柜台，重复发送同一条命令不会移动两位顾客。
-    Check(room.Apply(0, {"move", 3, -1, -.26f}).accepted, "Host approaches the queue");
+    Check(room.Apply(0, {"move", 3, -1, -.14f}).accepted, "Host approaches the queue");
     for (int i = 0; i < 38; ++i) room.Tick(kFixedStep);
     room.Apply(0, {"move", 4, 0, 0});
     Check(room.Apply(0, {"interact", 5}).accepted && room.Apply(0, {"interact", 5}).accepted &&

@@ -36,16 +36,33 @@ void UpdateIcon(Node* slot, int& cached, const std::optional<Item>& item, bool h
     if (item) Icon(slot, Art(art), 0, 0, held ? 45.f : 51.f);
 }
 
-// 红木柜体、金属包边和不同材质的工作面。中心格留给真实物品或设备。
-void Cabinet(Node* root, StationType type) {
+// 原料箱和回收桶是独立木箱；其余工位铺成同色、只留方格缝的连续台面。
+void Cabinet(Node* root, StationType type, bool plain = false) {
     using T = StationType;
     const bool box = Supply(type) != Ingredient::None;
-    const bool staging = type == T::Staging;
-    const bool assembly = type == T::Assembly;
-    const Color rim = box ? Color(198,114,54) : staging ? Color(223,132,60) :
-                      assembly ? Color(38,151,150) : Color(131,129,139);
-    const Color top = box ? Color(120,65,41) : staging ? Color(250,177,92) :
-                      assembly ? Color(141,222,210) : Color(209,204,205);
+    const bool crate = box || type == T::Trash;
+    if (!crate) {
+        auto* pen = DrawNode::create();
+        root->addChild(pen);
+        // 屏幕上一格为 74.7 × 59.76；每格向两侧各多铺 0.1 像素，
+        // 相邻格共用一条深色缝，既不露地板，也保留方格分区。
+        const float halfW = 37.45f;
+        const float halfH = 30.0f;
+        auto block = [&](float x,float y,float w,float h,Color c,float r) {
+            RoundRect(pen,x,y,w,h,r,Color4F(c));
+        };
+        block(-halfW,-halfH,halfW*2,halfH*2,ink,1);
+        block(-halfW+1.7f,-halfH+1.7f,halfW*2-3.4f,halfH*2-3.4f,Color(176,116,76),1);
+        block(-halfW+3.0f,-halfH+3.0f,halfW*2-6.0f,halfH*2-6.0f,cream,1);
+        // 同一张台面加一道很淡的亮边，不按设备区分材质。
+        block(-halfW+4.0f,halfH-6.0f,halfW*2-8.0f,1.5f,Color(255,250,236),0);
+        if (plain) return;
+        if (type == T::Staging) return;
+        Icon(root, StationIcon(type), 0, 8, 46.f, 1);
+        return;
+    }
+    const Color rim = box ? Color(198,114,54) : Color(131,129,139);
+    const Color top = box ? Color(120,65,41) : Color(209,204,205);
     auto* pen = DrawNode::create();
     root->addChild(pen);
     RoundRect(pen, -35,-39,76,68,4,Color4F(.12f,.15f,.25f,.32f));
@@ -59,23 +76,7 @@ void Cabinet(Node* root, StationType type) {
     block(-35,-8,70,36,rim,3);
     block(-34,-6,68,33,cream,2);
     block(-32,-5,64,30,top,2);
-    if (staging || assembly) {
-        for (int k : {-1,1}) {
-            const float x = k < 0 ? -27.f : 25.f;
-            for (float y : {-2.f,16.f}) {
-                block(x,y,2,7,Color::WHITE);
-                block(k < 0 ? x : x-6,y < 0 ? y : y+5,8,2,Color::WHITE);
-            }
-        }
-        if (assembly) {
-            block(-10,9,20,5,theme::Lake);
-            block(-2.5f,2,5,19,theme::Lake);
-        } else {
-            for (float y : {6.f,17.f}) block(-30,y,60,1,Color(245,153,64));
-        }
-    } else {
-        Icon(root, StationIcon(type), 0, 12, box ? 53.f : 52.f, 1);
-    }
+    if (!plain) Icon(root, StationIcon(type), 0, 12, box ? 53.f : 52.f, 1);
 }
 
 }  // namespace
@@ -136,6 +137,16 @@ void KitchenBoard::Build(const GameSnapshot& state) {
     queue_number_ = 0;
     last_revenue_ = state.revenue;
     DrawFloor(level);
+    // 整圈台面的空转角只画素面，不产生可交互工位；有真实工位的转角跳过。
+    for (const kitchen::Vec2 corner : {kitchen::Vec2{45, 92}, kitchen::Vec2{1035, 92},
+                                       kitchen::Vec2{45, 524}, kitchen::Vec2{1035, 524}}) {
+        const bool occupied = std::any_of(state.stations.begin(), state.stations.end(),
+            [&](const Station& station) { return station.center.x == corner.x && station.center.y == corner.y; });
+        if (occupied) continue;
+        auto* root = Group(root_, Screen(corner), 2);
+        auto* base = Group(root, Vec2::ZERO, 0);
+        Cabinet(base, StationType::Staging, true);
+    }
     students_ = Group(root_, Vec2::ZERO, 2);
     path_ = DrawNode::create();
     root_->addChild(path_, 1);
@@ -162,9 +173,12 @@ void KitchenBoard::Build(const GameSnapshot& state) {
         glow->drawRect({-34,-31},{34,31},Color4F(theme::Gold));
         c.selection->addChild(glow);
         c.plaque = Group(c.root, {0,-20}, 6);
-        Panel(c.plaque,-30,-9,60,18,ink,3);
-        Panel(c.plaque,-29,-8,58,16,cream,2);
-        FitText(Text(c.plaque,StationName(station.type),0,0,14,ink),55);
+        const bool platform = station.type == StationType::Staging;
+        if (!platform) {
+            Panel(c.plaque,-30,-9,60,18,ink,3);
+            Panel(c.plaque,-29,-8,58,16,cream,2);
+            FitText(Text(c.plaque,StationName(station.type),0,0,14,ink),55);
+        }
         c.progress = DrawNode::create();
         root_->addChild(c.progress,8);
         c.progress->setPosition(Screen(station.center));

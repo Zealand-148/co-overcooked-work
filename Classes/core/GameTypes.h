@@ -12,12 +12,13 @@
 namespace kitchen {
 
 // 规则层用世界坐标和秒描述运动，不依赖 Cocos 屏幕尺寸。
-// v4 以整元结算，同步排队序号、新食材和工位。
-constexpr int kProtocolVersion = 5;
+// v6 把装盘台并入普通平台，并按每日菜单生成工位与目标营业额。
+constexpr int kProtocolVersion = 6;
 constexpr uint16_t kDefaultPort = 47077;
 constexpr float kFixedStep = 1.0F / 30.0F;
 constexpr float kPlayerRadius = 18.0F;
-constexpr float kPlayerSpeed = 225.0F;
+// 环岛厨房的必经路程更长，基础步速略高于旧中岛布局，冲刺与体力规则不变。
+constexpr float kPlayerSpeed = 260.0F;
 constexpr float kSprintMultiplier = 1.65F;
 constexpr float kStaminaSeconds = 2.4F;
 // 玩家中心到矩形工位边缘的最大交互距离，包含玩家半径。
@@ -72,7 +73,6 @@ enum class StationType {
     PlateSource,
     CuttingBoard,
     Stove,
-    Assembly,
     Serving,
     Trash,
     Staging,
@@ -146,7 +146,7 @@ struct Player {
 // 工位占用情况和加工进度属于工位。玩家离开后它仍继续加工，搭档也可以来取。
 struct Station {
     int id{0};
-    StationType type{StationType::Assembly};
+    StationType type{StationType::Staging};
     Vec2 center;
     Vec2 half_size{45.0F, 36.0F};
     std::optional<Item> item;

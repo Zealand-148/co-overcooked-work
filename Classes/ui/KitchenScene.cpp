@@ -39,13 +39,11 @@ std::string ActionCaption(const Station* station, const Player& player) {
             if (!hand) return "取餐盘";
             return hand->kind == ItemKind::Plate && hand->foods.empty() ? "归还空盘" : "手中有物";
         case StationType::Staging:
-            if (hand) return station->item ? "交换" : "暂存";
-            return station->item ? "取回" : "空台";
+            if (!hand) return station->item ? "取回" : "空台";
+            if (!station->item) return "放下";
+            return hand->kind != station->item->kind ? "合并装盘" : "交换";
         case StationType::Trash: return "丢弃";
         case StationType::Serving: return "出餐";
-        case StationType::Assembly:
-            if (!station->item) return "放下";
-            return player.held_item ? "合并装盘" : "拿起";
         default: break;
     }
     if (station->IsProcessing()) return "加工中";
@@ -93,16 +91,16 @@ std::string NextStep(const Player& player, const GameSnapshot& state) {
         if (RecipeBook::Matches(*hand, o.recipe)) return "送到左侧出餐口，按 E 收款";
     }
     if (hand->kind == ItemKind::Plate) {
-        if (hand->foods.empty()) return "端盘直接取成品，或在装盘台与食物合并";
+        if (hand->foods.empty()) return "把空盘放到平台上再取食材；也可直接端盘去灶台接成品";
         for (const auto& o : state.orders) {
             if (!RecipeBook::Fits(*hand, o.recipe)) continue;
             for (const auto& part : RecipeBook::Get(o.recipe).required_foods) {
                 if (std::none_of(hand->foods.begin(), hand->foods.end(),
                     [&](const Item& f){return f.ingredient == part.ingredient;}))
-                    return "将盘放回装盘台，再加入" + IngredientName(part.ingredient);
+                    return "把餐盘放到平台上，再加入" + IngredientName(part.ingredient);
             }
         }
-        return "检查订单，或先将餐盘暂存在备料台";
+        return "检查订单，或先将餐盘暂存在任意平台";
     }
     switch (hand->ingredient) {
         case I::Dough: return "面坯直接进烤箱做面包，做面条先去切配台";
@@ -118,7 +116,7 @@ std::string NextStep(const Player& player, const GameSnapshot& state) {
             return "去" + StationName(p.station) + (p.second == I::None ? "" : "加" + IngredientName(p.second)) + p.verb;
         }
     }
-    return "在装盘台搭配餐盘，按 E 合并";
+    return "把餐盘放到任意平台，再取食材放上去";
 }
 
 }  // namespace
@@ -486,13 +484,13 @@ void KitchenScene::RefreshView() {
                   Color4F(player.exhausted ? theme::Orange : theme::Gold));
         if (route_.empty()) {
             if (nearest && nearest->type == StationType::Trash && player.held_item)
-                hint_label_->setString("丢弃会清空手中物品，想保留请放在备料台");
+                hint_label_->setString("丢弃会清空手中物品，想保留请放在任意平台");
             else if (nearest && nearest->type == StationType::Customer)
                 hint_label_->setString(player.held_item ? "先放下物品，再空手接单" :
                     state.orders.size() >= size_t(rendered_level_->max_orders) ? "订单栏已满，请先出餐" :
                     "按 E / 空格接过顾客餐票，倒计时从接单开始");
             else if (nearest && nearest->type == StationType::Staging)
-                hint_label_->setString("备料台 · 空手取回，持物暂存，双方都有物品时交换");
+                hint_label_->setString("平台 · 可暂存、取回、交换；空盘和食材放上来即可装盘");
             else
                 hint_label_->setString(NextStep(player, state));
         } else {
@@ -694,7 +692,7 @@ void KitchenScene::SendMovement(const Vec2& direction, bool force) {
                    (direction - last_sent_direction_).lengthSquared() < 0.0025F)) return;
     resend_timer_ = 0.04F;
     last_sent_direction_ = direction;
-    const bool sprint = route_.empty() && direction != Vec2::ZERO &&
+    const bool sprint = direction != Vec2::ZERO &&
                         (keys_.count(Key::KEY_SHIFT) || keys_.count(Key::KEY_RIGHT_SHIFT));
     Send("move", sprint, direction.x, direction.y);
 }

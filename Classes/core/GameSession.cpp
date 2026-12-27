@@ -197,17 +197,6 @@ ActionResult GameSession::Interact(int player_id) {
             result = HandleProcessor(player, nearest);
             break;
         case StationType::Staging:
-            if (nearest.item && player.held_item) {
-                player.held_item.swap(nearest.item);
-                result = ActionResult::Ok("已与备料台交换物品");
-            } else if (nearest.item || player.held_item) {
-                player.held_item.swap(nearest.item);
-                result = ActionResult::Ok(player.held_item ? "从备料台取回物品" : "已暂存，可让搭档取走");
-            } else {
-                result = ActionResult::Reject(RejectCode::HandsEmpty, "备料台空着，可以放食材或餐盘");
-            }
-            break;
-        case StationType::Assembly:
             result = HandleAssembly(player, nearest);
             break;
         case StationType::Serving:
@@ -293,7 +282,7 @@ ActionResult GameSession::HandleIngredientSource(Player& player, const Station& 
     if (player.held_item) {
         const auto& item = *player.held_item;
         if (item.kind != ItemKind::Food || item.ingredient != ingredient) {
-            return ActionResult::Reject(RejectCode::HandsFull, "只收本箱的原料，其他物品可放在备料台");
+            return ActionResult::Reject(RejectCode::HandsFull, "只收本箱的原料，其他物品可放在平台");
         }
         player.held_item.reset();
         return ActionResult::Ok("已放回" + StationName(station.type));
@@ -308,7 +297,7 @@ ActionResult GameSession::HandlePlateSource(Player& player) {
             player.held_item.reset();
             return ActionResult::Ok("空餐盘已归还");
         }
-        return ActionResult::Reject(RejectCode::HandsFull, "只可归还空餐盘，先去备料台放下手中物品");
+        return ActionResult::Reject(RejectCode::HandsFull, "只可归还空餐盘，先去平台放下手中物品");
     }
     player.held_item = Item::Plate();
     return ActionResult::Ok("取出一个空餐盘");
@@ -376,15 +365,19 @@ ActionResult GameSession::HandleProcessor(Player& player, Station& station) {
 
 ActionResult GameSession::HandleAssembly(Player& player, Station& station) {
     if (!player.held_item.has_value() && !station.item.has_value()) {
-        return ActionResult::Reject(RejectCode::HandsEmpty, "先拿餐盘或处理好的食材");
+        return ActionResult::Reject(RejectCode::HandsEmpty, "平台空着，可以放食材、餐盘或成品");
     }
-    // 恰好一个槽位为空时，用同一操作完成“取走”和“放下”。
+    // 每个平台都是暂存点：空手与平台交换物品，两份同类物品（食材或餐盘）也可互换。
     if (!player.held_item || !station.item) {
         player.held_item.swap(station.item);
-        return ActionResult::Ok(player.held_item ? "取走装盘台上的物品" : "物品已放到装盘台");
+        return ActionResult::Ok(player.held_item ? "从平台取回物品" : "已将物品放到平台");
     }
-    // 允许先放餐盘或先放食材。先按角色区分对象，再用同一套条件校验。
     const bool holding_food = player.held_item->kind == ItemKind::Food;
+    if (holding_food == (station.item->kind == ItemKind::Food)) {
+        player.held_item.swap(station.item);
+        return ActionResult::Ok("已与平台交换物品");
+    }
+    // 允许先放空盘或先放食材。先按角色区分对象，再用同一套条件校验。
     Item& plate = holding_food ? *station.item : *player.held_item;
     const Item& food = holding_food ? *player.held_item : *station.item;
     if (plate.kind != ItemKind::Plate || food.kind != ItemKind::Food) {
@@ -400,6 +393,11 @@ ActionResult GameSession::HandleAssembly(Player& player, Station& station) {
     if (std::none_of(menu.begin(), menu.end(), [&](RecipeId id) {
             return RecipeBook::Fits(candidate, id);
         })) {
+        // 不能装盘时，空盘与生料或半成品只是交换，不把生料粘到盘上。
+        if (plate.foods.empty()) {
+            player.held_item.swap(station.item);
+            return ActionResult::Ok("已与平台交换物品");
+        }
         return ActionResult::Reject(RejectCode::WrongRecipe, "无法装盘，检查食材工序和配方");
     }
     plate.foods.push_back(food);
@@ -487,7 +485,7 @@ void GameSession::AddEvent(std::string event) {
 
 ActionResult GameSession::TakeOrder(const Player& player) {
     if (player.held_item)
-        return ActionResult::Reject(RejectCode::HandsFull, "先把物品放在备料台，空手接单");
+        return ActionResult::Reject(RejectCode::HandsFull, "先把物品放在平台，空手接单");
     if (orders_.size() >= static_cast<size_t>(level_.max_orders))
         return ActionResult::Reject(RejectCode::StationOccupied, "订单栏已满，先出餐再接下一单");
 

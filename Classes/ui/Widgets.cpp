@@ -23,7 +23,7 @@ Art ItemIcon(const Item& item) {
     if (item.kind == ItemKind::Plate) {
         for (const auto& r : RecipeBook::All())
             if (RecipeBook::Matches(item, r.id)) return RecipeIcon(r.id);
-        return A::Plates;
+        return A::SinglePlate;
     }
     static constexpr A forms[]{
         A::Pork,A::Greens,A::Dough,A::Tea,A::Tomato,A::Egg,A::Rice,A::Wing,A::Ribs,A::Mince,
@@ -72,6 +72,14 @@ void SmoothIcon(Sprite* sprite) {
 }
 
 Sprite* Icon(Node* parent, Art art, float x, float y, float size, int z) {
+    if (art == Art::SinglePlate) {
+        auto* single = Sprite::create("single-plate.png");
+        single->setPosition({x, y});
+        single->setScale(size / std::max(single->getContentSize().width,
+                                         single->getContentSize().height));
+        parent->addChild(single, z);
+        return single;
+    }
     const bool flower = art >= Art::Blossom;
     const bool device = art >= Art::Board;
     const int index = flower ? (art == Art::Blossom ? 13 : 14) :
