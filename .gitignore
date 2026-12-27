@@ -27,4 +27,6 @@ Android/
 Save/
 *.apk
 *.exe
+*.obj
 *.log
+/提交材料_StoveSquad/
