@@ -19,9 +19,11 @@ inline const Color Orange{213, 77, 24}, Gold{255, 202, 86}, Red{189, 50, 50};
 
 // 枚举仅用于图集索引，不参与存盘和网络协议。
 enum class Art {
-    PorkChop, Greens, Dough, Plates, Board, Stove, Assembly, Bell, Bin,
-    BraisedChop, OilNoodles, AlumniCombo, NanchangNoodles, Blossom, Ginkgo, Bicycle,
-    ChefBlue, ChefOrange
+    Chop, Oil, Alumni, Nanchang, MilkTea, Bread, TeaSet, ChopBun,
+    TomatoEgg, SeaweedWing, GlazedRibs, SoyEgg, RicePortion, Blanched, BeatenEgg,
+    Pork, Greens, Dough, Tomato, Egg, Wing, Ribs, Mince, Rice, Tea,
+    Board, Mixer, Stove, Soup, Wok, Cooker, Fryer, Glaze, Steamer, Seasoning, Oven,
+    Brewer, Register, Plates, Bin, Bell, Blossom, Ginkgo
 };
 
 Art RecipeIcon(RecipeId id);
@@ -30,7 +32,6 @@ Art ItemIcon(const Item& item);
 cocos2d::Sprite* Icon(cocos2d::Node* parent, Art art, float x, float y, float size, int z = 3);
 void SmoothIcon(cocos2d::Sprite* sprite);
 void Poster(cocos2d::Node* parent, LevelId level);
-void Campus(cocos2d::Node* parent, LevelId level);
 cocos2d::Label* Text(cocos2d::Node* parent, const std::string& text, float x, float y,
                      float size = 24, Color color = theme::Ink,
                      cocos2d::TextHAlignment alignment = cocos2d::TextHAlignment::CENTER);

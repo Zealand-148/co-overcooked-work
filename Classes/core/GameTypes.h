@@ -12,8 +12,8 @@
 namespace kitchen {
 
 // 规则层用世界坐标和秒描述运动，不依赖 Cocos 屏幕尺寸。
-// v3 更换工位布局，增加朝向与冲刺体力。旧客户端无法正确预测交互目标。
-constexpr int kProtocolVersion = 3;
+// v4 以整元结算，同步排队序号、新食材和工位。
+constexpr int kProtocolVersion = 4;
 constexpr uint16_t kDefaultPort = 47077;
 constexpr float kFixedStep = 1.0F / 30.0F;
 constexpr float kPlayerRadius = 18.0F;
@@ -24,9 +24,11 @@ constexpr float kStaminaSeconds = 2.4F;
 constexpr float kInteractRange = 42.0F;
 constexpr float kCutSeconds = 2.5F;
 constexpr float kCookSeconds = 4.0F;
+constexpr float kBrewSeconds = 3.0F;
+constexpr float kBakeSeconds = 5.0F;
+constexpr float kOvenBurnSeconds = 10.0F;
 constexpr float kBurnSeconds = 8.0F;  // 自下锅起累计，含前 4 秒加热。
-constexpr float kExtraPrepSeconds = 20.0F;  // 双食材菜的额外备餐时间。
-constexpr int kMissionBonus = 50;  // 同一局全队共用一次校园任务奖励。
+constexpr int kMissionBonus = 5;  // 同一局全队共用一次校园任务奖励。
 constexpr std::size_t kPlateCapacity = 4;
 constexpr std::size_t kEventHistoryLimit = 40;
 // 席位保留时间由房间维护，独立于可暂停的关卡计时。
@@ -74,13 +76,26 @@ enum class StationType {
     Serving,
     Trash,
     Staging,
+    Customer,
+    TeaSource,
+    Brewer,
+    Oven,
+    TomatoSource, EggSource, RiceSource, WingSource, RibSource, MinceSource,
+    Mixer, Soup, Wok, RiceCooker, Fryer, Glaze, Steamer, Seasoning,
 };
 // 与厨师图集的列顺序一致。位移归零时保留上一次的朝向。
 enum class Facing { Down, Right, Up, Left };
-enum class Ingredient { PorkChop, Greens, Dough };
-enum class HeatState { Raw, Cooked, Burnt };
+// 每个枚举是一个可拿起的物品形态，避免三组独立标志产生“生的熟面”等无效组合。
+enum class Ingredient {
+    PorkChop, Greens, Dough, Tea, Tomato, Egg, Rice, Wing, Rib, Mince,
+    Tenderized, CutGreens, Noodles, TomatoChunks, ScoredWing, RibPieces, BeatenEgg,
+    MeatMix, Boiled, Blanched, FriedWing, FriedRibs, SteamedEgg,
+    CookedChop, OilNoodles, TomatoEgg, StirNoodles, RicePortion, SeaweedWing,
+    GlazedRibs, SoyEgg, MilkTea, Bread, Burnt, None
+};
 enum class ItemKind { Food, Plate };
-enum class RecipeId { BraisedChop, OilNoodles, AlumniCombo, NanchangNoodles };
+enum class RecipeId { BraisedChop, OilNoodles, AlumniCombo, NanchangNoodles,
+                      MilkTea, Toast, TeaSet, ChopBun, TomatoEgg, SeaweedWing, SweetRibs, SoyEgg };
 enum class RejectCode {
     None,
     BadMessage,
@@ -106,8 +121,6 @@ enum class RejectCode {
 struct Item {
     ItemKind kind{ItemKind::Food};
     Ingredient ingredient{Ingredient::PorkChop};
-    bool chopped{false};
-    HeatState heat{HeatState::Raw};
     std::vector<Item> foods;
 
     static Item Food(Ingredient ingredient);
@@ -135,12 +148,15 @@ struct Station {
     int id{0};
     StationType type{StationType::Assembly};
     Vec2 center;
-    Vec2 half_size{55.0F, 44.0F};
+    Vec2 half_size{45.0F, 36.0F};
     std::optional<Item> item;
+    Ingredient second{Ingredient::None};  // 双料锅开工后，第二份原料保留到完成。
+    int portions{0};  // 0 表示空台、待投料或加工中；有成品后每次取一份。
     float elapsed{0.0F};
 
     // 界面提示和取走判定共用该查询，避免两边重复判断火候。
     bool IsProcessing() const;
+
 };
 
 struct Rect {
@@ -162,14 +178,17 @@ struct KitchenLevel {
     std::string name;
     Vec2 world_size{1120.0F, 580.0F};
     float duration_seconds{180.0F};
-    int target_score{400};
-    float order_seconds{55.0F};
+    int target_revenue{40};
     int max_orders{3};
     // 关卡只定义任务内容，是否已获奖励是每一局各自的状态。
     RecipeId mission_recipe{RecipeId::AlumniCombo};
     std::string mission_name;
-    std::string mission_note;  // 开局留言和选关预览共用，不参与判分。
+    std::string mission_note;  // 开局留言和选关预览共用，不参与收款。
     std::vector<RecipeId> order_sequence;
+    // 同一位顾客从队首走到订单栏时保持序号和菜品一致。
+    RecipeId Request(uint64_t customer) const {
+        return order_sequence.at((customer - 1) % order_sequence.size());
+    }
     std::vector<Station> stations;
     std::vector<Rect> walls;
     std::vector<Vec2> spawn_points;

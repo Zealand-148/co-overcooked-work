@@ -17,7 +17,7 @@ struct JoinDecision {
     uint64_t last_sequence{0};
 };
 
-// 房主与单人模式共用的房间。用组合持有唯一权威 GameSession，避免 UI 和网络各算一份分数。
+// 房主与单人模式共用的房间。用组合持有唯一权威 GameSession，避免 UI 和网络各算一份营业额。
 // Cocos 主线程推进时钟，网络线程处理伙伴请求。对外方法在同一把锁下访问会话，
 // 只按值返回快照，调用方无需持锁绘制或发送，也不会保存失效的内部引用。
 class RoomController {

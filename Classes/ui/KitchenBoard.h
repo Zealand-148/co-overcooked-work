@@ -20,8 +20,6 @@ private:
     struct Counter {
         cocos2d::Node* root{};
         cocos2d::Node* selection{};
-        cocos2d::Sprite* surface{};
-        int tile{-1};
         cocos2d::Node* cargo{};
         cocos2d::DrawNode* progress{};
         cocos2d::Node* plaque{};
@@ -40,23 +38,28 @@ private:
     struct Slip {
         cocos2d::Node* root{};
         cocos2d::Label* clock{};
-        cocos2d::Label* urgent{};
         cocos2d::DrawNode* bar{};
         uint64_t id{};
-        std::optional<RecipeId> recipe;
     };
 
     void Build(const GameSnapshot& state);
     void DrawFloor(const KitchenLevel& level);
     void UpdateCounter(Counter& view, const Station& station, bool selected);
     void UpdateChef(Chef& view, const Player& player, bool local, bool playing);
-    void UpdateOrders(const std::vector<Order>& orders);
+    void DrawQueue();
+    void UpdateOrders(const GameSnapshot& state);
+    cocos2d::Node* students_{};
+    cocos2d::Label* request_{};
+    cocos2d::Node* prompt_{};
+    uint64_t queue_number_{};
+    std::vector<RecipeId> menu_;
+    int capacity_{};
 
     std::optional<LevelId> level_;
     cocos2d::Node* root_{};
     cocos2d::Node* slips_{};
     cocos2d::DrawNode* path_{};
-    int last_score_{};
+    int last_revenue_{};
     std::vector<Counter> counters_;
     std::vector<Chef> chefs_;
     std::vector<Slip> cards_;

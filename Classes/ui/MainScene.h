@@ -5,6 +5,8 @@
 
 namespace kitchen::ui {
 
+void ShowRecipeBook(cocos2d::Node* parent);
+
 // 菜单只保存尚未开始的选择。进入游戏时把配置传给新场景，避免全局可变状态。
 class MainScene : public cocos2d::Scene {
 public:
@@ -15,7 +17,6 @@ private:
     void BuildMenu();
     void SelectLevel(LevelId level);
     void ShowJoinDialog();
-    void ShowHelp();
     void Start(bool coop);
 
     LevelId selected_{LevelId::SunnyKitchen};

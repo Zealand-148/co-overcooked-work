@@ -34,8 +34,9 @@ struct GameSnapshot {
     LevelId level_id{LevelId::SunnyKitchen};
     Phase phase{Phase::Lobby};
     float remaining_seconds{0.0F};
-    int score{0};
-    int target_score{0};
+    uint64_t next_customer{1};
+    int revenue{0};
+    int target_revenue{0};
     bool won{false};
     // 只同步本局进度，任务名称、指定菜谱和奖励由同版本关卡定义提供。
     bool mission_completed{false};

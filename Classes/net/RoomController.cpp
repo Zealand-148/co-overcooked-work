@@ -84,7 +84,7 @@ ActionResult RoomController::Apply(int player_id, const Command& command) {
     CachedReply& cached = cached_replies_[index];
     if (cached.sequence == command.sequence) {
         if (cached.command == CommandToJson(command)) {
-            return cached.result;  // 重发沿用上次结果，尤其不能重复交餐、重复计分。
+            return cached.result;  // 重发沿用上次结果，尤其不能重复交餐、重复收款。
         }
         return ActionResult::Reject(RejectCode::DuplicateRequest, "请求序号已被其他操作使用");
     }

@@ -15,41 +15,49 @@ USING_NS_CC;
 namespace kitchen::ui {
 
 Art RecipeIcon(RecipeId id) {
-    switch (id) {
-        case RecipeId::BraisedChop: return Art::BraisedChop;
-        case RecipeId::OilNoodles: return Art::OilNoodles;
-        case RecipeId::AlumniCombo: return Art::AlumniCombo;
-        case RecipeId::NanchangNoodles: return Art::NanchangNoodles;
-    }
-    return Art::Plates;
-}
-
-Art StationIcon(StationType type) {
-    switch (type) {
-        case StationType::PorkChopSource: return Art::PorkChop;
-        case StationType::GreensSource: return Art::Greens;
-        case StationType::DoughSource: return Art::Dough;
-        case StationType::PlateSource: return Art::Plates;
-        case StationType::CuttingBoard: return Art::Board;
-        case StationType::Stove: return Art::Stove;
-        case StationType::Assembly: return Art::Assembly;
-        case StationType::Serving: return Art::Bell;
-        case StationType::Trash: return Art::Bin;
-        case StationType::Staging: return Art::Board;
-    }
-    return Art::Bell;
+    return static_cast<Art>(id);
 }
 
 Art ItemIcon(const Item& item) {
-    if (item.kind == ItemKind::Food) {
-        if (item.ingredient == Ingredient::Dough) return Art::Dough;
-        return item.ingredient == Ingredient::Greens ? Art::Greens : Art::PorkChop;
+    using A = Art;
+    if (item.kind == ItemKind::Plate) {
+        for (const auto& r : RecipeBook::All())
+            if (RecipeBook::Matches(item, r.id)) return RecipeIcon(r.id);
+        return A::Plates;
     }
-    // 菜品识别复用 RecipeBook，界面无需另存一份配方。
-    for (const auto& recipe : RecipeBook::All()) {
-        if (RecipeBook::Matches(item, recipe.id)) return RecipeIcon(recipe.id);
+    static constexpr A forms[]{
+        A::Pork,A::Greens,A::Dough,A::Tea,A::Tomato,A::Egg,A::Rice,A::Wing,A::Ribs,A::Mince,
+        A::Pork,A::Greens,A::Dough,A::Tomato,A::Wing,A::Ribs,A::BeatenEgg,
+        A::Mince,A::Dough,A::Blanched,A::Wing,A::Ribs,A::BeatenEgg,
+        A::Chop,A::Oil,A::TomatoEgg,A::Nanchang,A::RicePortion,A::SeaweedWing,
+        A::GlazedRibs,A::SoyEgg,A::MilkTea,A::Bread,A::Bin
+    };
+    static_assert(sizeof(forms)/sizeof(*forms) == size_t(Ingredient::None));
+    return item.ingredient == Ingredient::None ? A::Plates : forms[size_t(item.ingredient)];
+}
+
+Art StationIcon(StationType type) {
+    const auto supply = Supply(type);
+    if (supply != Ingredient::None) return ItemIcon(Item::Food(supply));
+    using T = StationType;
+    switch (type) {
+        case T::CuttingBoard: return Art::Board;
+        case T::Mixer: return Art::Mixer;
+        case T::Stove: return Art::Stove;
+        case T::Soup: return Art::Soup;
+        case T::Wok: return Art::Wok;
+        case T::RiceCooker: return Art::Cooker;
+        case T::Fryer: return Art::Fryer;
+        case T::Glaze: return Art::Glaze;
+        case T::Steamer: return Art::Steamer;
+        case T::Seasoning: return Art::Seasoning;
+        case T::Oven: return Art::Oven;
+        case T::Brewer: return Art::Brewer;
+        case T::Customer: return Art::Register;
+        case T::Trash: return Art::Bin;
+        case T::Serving: return Art::Bell;
+        default: return Art::Plates;
     }
-    return Art::Plates;
 }
 
 // 图标和校徽的尺寸均为二次幂。给缓存中的纹理生成一次缩小层级，
@@ -64,16 +72,28 @@ void SmoothIcon(Sprite* sprite) {
 }
 
 Sprite* Icon(Node* parent, Art art, float x, float y, float size, int z) {
-    // 食材与工位是 4×4 图集，角色是 2×1 图集。行列以左上角为原点。
-    constexpr int first_bowl = static_cast<int>(Art::ChefBlue);
-    const int index = static_cast<int>(art);
-    const bool bowl = index >= first_bowl;
-    const int local = bowl ? index - first_bowl : index;
-    const cocos2d::Rect tile((local % 4) * 256.f, (local / 4) * 256.f, 256, 256);
-    auto* sprite = Sprite::create(bowl ? "bowls.png" : "canteen.png", tile);
-    SmoothIcon(sprite);
+    const bool flower = art >= Art::Blossom;
+    const bool device = art >= Art::Board;
+    const int index = flower ? (art == Art::Blossom ? 13 : 14) :
+                      static_cast<int>(art) - (device ? static_cast<int>(Art::Board) : 0);
+    const int cols = device ? 4 : 5;
+    const float cell = (flower ? 1024.f : 1254.f) / cols;
+    cocos2d::Rect tile((index % cols)*cell, (index / cols)*cell, cell, cell);
+    // 菜品原图各行的透明沟槽略有偏移，逐行取边界以免混进相邻图案。
+    if (!device) {
+        static constexpr int edges[][6] = {
+            {0,268,508,759,1023,1254}, {0,251,521,742,998,1254},
+            {0,265,510,751,1000,1254}, {0,263,500,755,985,1254}, {0,258,500,747,1008,1254}
+        };
+        const auto& row = edges[index/cols];
+        const int col = index%cols;
+        tile.origin.x = float(row[col]);
+        tile.size.width = float(row[col+1] - row[col]);
+    }
+    auto* sprite = Sprite::create(flower ? "canteen.png" : device ? "devices.png" : "dishes.png", tile);
+    if (flower) SmoothIcon(sprite);
     sprite->setPosition({x, y});
-    sprite->setScale(size / tile.size.width);
+    sprite->setScale(size / std::max(tile.size.width,tile.size.height));
     parent->addChild(sprite, z);
     return sprite;
 }
@@ -84,19 +104,6 @@ void Poster(Node* parent, LevelId level) {
     picture->setScale(720.f / picture->getContentSize().width);
     picture->setPosition({360, 360});
     parent->addChild(picture, -5);
-}
-
-void Campus(Node* parent, LevelId level) {
-    const bool spring = level == LevelId::SunnyKitchen;
-    auto* pen = Panel(parent, 0, 0, 1280, 720, spring ? Color(47, 138, 158) : Color(182, 105, 62), 0);
-    // 延续封面印刷网点。整张底纹随关卡构建一次，避免帧循环创建节点。
-    for (int y = 0; y < 610; y += 16) {
-        for (int x = 4 + (y % 32) / 2; x < 1280; x += 16) {
-            if (x > 175 && x < 1105 && y > 112 && y < 590) continue;
-            pen->drawSolidCircle({static_cast<float>(x), static_cast<float>(y)}, 1.6F, 0, 6,
-                                 Color4F(1, 0.95F, 0.78F, 0.26F));
-        }
-    }
 }
 
 Label* Text(Node* parent, const std::string& text, float x, float y, float size,
@@ -259,9 +266,7 @@ void AddModalShield(Node* parent) {
 std::string DescribeItem(const Item* item) {
     if (!item) return "空手";
     if (item->kind == ItemKind::Plate) return RecipeBook::PlateDescription(*item);
-    const std::string state = item->heat == HeatState::Burnt ? "烧焦" :
-        item->heat == HeatState::Cooked ? "已熟" : item->chopped ? "已切" : "未切";
-    return IngredientName(item->ingredient) + " · " + state;
+    return IngredientName(item->ingredient);
 }
 
 // 逐位限制长度，拒绝正负号、空白、端口和不完整的地址。

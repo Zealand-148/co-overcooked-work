@@ -146,9 +146,38 @@ void CheckFullscreenJoin() {
     auto* view = static_cast<GLViewImpl*>(Director::getInstance()->getOpenGLView());
     if (!room.Snapshot().players[1].connected || !view->isFullscreen() || IsIconic(view->getWin32Window()))
         throw std::runtime_error("Partner failed to enter the lobby in fullscreen");
-    Tap(640, 200);
+    Tap(640,305);
+    auto sync = [&](const std::string& label) {
+        for (int i=0; i<150; ++i) {
+            host.BroadcastSnapshots();
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            Frame();
+            if (HasText(Director::getInstance()->getRunningScene(),label)) return;
+        }
+        Expect(label);
+    };
+    sync("取消准备");
+    if (!room.Apply(0,{"ready",1,0,0,true}).accepted || !room.Apply(0,{"start",2}).accepted)
+        throw std::runtime_error("Fullscreen co-op start");
+    room.Apply(0,{"move",3,-1,-.26f});
+    for (int i=0; i<38; ++i) room.Tick(kFixedStep);
+    room.Apply(0,{"move",4,0,0});
+    for (int i=0; i<3; ++i) room.Apply(0,{"interact",static_cast<uint64_t>(5+i)});
+    room.Apply(0,{"move",8,1,-.03f});
+    for (int i=0; i<22; ++i) room.Tick(kFixedStep);
+    room.Apply(0,{"move",9,0,0});
+    sync("待交付");
+    Expect("P1"); Expect("P2");
+    if (!view->isFullscreen() || IsIconic(view->getWin32Window()))
+        throw std::runtime_error("Fullscreen lost while receiving orders");
+    // Cocos 4.0 从 (0,0) 读图，非 16:9 全屏时会把留边读入画面。
     KeyTap(Key::KEY_F11);
     glfwPollEvents();
+    for (int i=0; i<40; ++i) Frame();
+    Picture("partners.png");
+    KeyTap(Key::KEY_P);
+    sync("营业暂停");
+    Tap(640,200);
     Frame();
     Expect("单人开始");
     host.Stop();
@@ -171,29 +200,39 @@ void Use(float x, float y, const std::string& action) {
     Tap(x, y);
 }
 
-void Cook(float x, float y, const std::string& pickup, float board_x, float stove_x) {
-    Use(x, y, pickup);
-    Use(board_x, 536, "切配");
-    for (int i = 0; i < 80; ++i) Frame(1.f / 30);
-    Expect("取出");
-    Tap(board_x, 536);
-    Use(stove_x, 536, "加热");
-    for (int i = 0; i < 125; ++i) Frame(1.f / 30);
-    Expect("取出");
-    Tap(stove_x, 536);
+kitchen::KitchenLevel level;
+Vec2 StationPoint(int id) {
+    for (const auto& s : level.stations)
+        if (s.id == id) return {316 + .83f * s.center.x, 80 + .83f * s.center.y};
+    throw std::runtime_error("Invalid test station");
 }
 
-void Plate(float table_x) {
-    Use(table_x, 171, "放下");
-    Use(402, 171, "取餐盘");
-    Use(table_x, 171, "合并装盘");
+void TouchStation(int id) {
+    auto p = StationPoint(id);
+    Tap(p.x,p.y);
 }
 
-// 已成盘的单食材菜品可以留在台面，再加一份青菜完成任务菜。
-void AddGreens(float table_x, float board_x, float stove_x) {
-    Tap(table_x, 171);
-    Cook(361, 536, "取青菜", board_x, stove_x);
-    Use(table_x, 171, "合并装盘");
+void At(int id, const std::string& action) {
+    const auto p = StationPoint(id);
+    Use(p.x,p.y,action);
+}
+
+void Wait(float seconds) {
+    for (int i=0; i<int(seconds*30)+2; ++i) Frame(1.f/30);
+}
+
+void Make(int id, const std::string& verb, float seconds) {
+    At(id,verb);
+    Expect("加工中");
+    Wait(seconds);
+    Expect("取出");
+    TouchStation(id);
+}
+
+void Plate() {
+    At(8,"放下");
+    At(4,"取餐盘");
+    At(8,"合并装盘");
 }
 
 }  // namespace
@@ -223,14 +262,22 @@ int RunSceneTests(AppDelegate& app) {
         Expect("单人开始");
         if (std::getenv("STOVE_TEST_FULLSCREEN")) {
             CheckFullscreenJoin();
-            log << "PASS F11, inline IPv4, TCP join, lobby, back and windowed mode" << std::endl;
+            log << "PASS F11, IPv4 editing, TCP join, two chefs, synchronized mission and pause, return" << std::endl;
         }
         Tap(1100, 92);
-        Expect("第一单怎么做？");
+        Expect("窗口接单  ·  今日菜单");
+        Expect("奶茶");
+        Expect("烤面包");
+        Expect("午茶套餐");
+        Expect("大排面包");
         Expect("红烧大排");
         Expect("油泼面");
         Expect("南昌炒面");
         Expect("校友套餐");
+        Expect("番茄炒蛋");
+        Expect("肉饼蒸蛋");
+        Expect("糖醋小排");
+        Expect("海苔鸡翅");
         const bool music = kitchen::ui::GameAudio::MusicEnabled();
         KeyTap(Key::KEY_M);
         Expect(music ? "音乐：关" : "音乐：开");
@@ -243,22 +290,39 @@ int RunSceneTests(AppDelegate& app) {
         Tap(855, 193);
         Expect("嘉定校区\n秋谷苑");
         Expect("图书馆夜读");
+        level = kitchen::BuildLevel(kitchen::LevelId::IslandKitchen);
+        Expect("左侧窗口接单");
+        Go(258,365,"接单");
+        KeyTap(Key::KEY_E);
+        KeyTap(Key::KEY_SPACE);
+        TouchStation(19);
+        TouchStation(19);
+        Expect("单已满");
+        Wait(.6f);
         Picture("island.png");
-        Go(579, 171, "放下");
-        Go(1009, 413, "出餐");
-        Tap(1009, 413);
-        Expect("先把完成的菜品放到餐盘再交付");
-        log << "PASS menu, modal, island level" << std::endl;
-
-        Cook(452, 545, "取面坯", 603, 833);
-        Plate(579);
-        AddGreens(579, 603, 833);
-        Use(1009, 413, "出餐");
+        log << "PASS handoff via customer, E, space and tap, four orders" << std::endl;
+        At(9,"出餐");
+        Expect("请端上餐盘或拿好奶茶再交付");
+        At(34,"取鸡翅");
+        Make(11,"改刀",2.5f);
+        At(39,"炸翅");
+        Wait(2);
+        Picture("fryer.png");
+        Wait(3);
+        TouchStation(39);
+        Make(33,"拌海苔",1.5f);
+        Plate(); At(9,"出餐");
+        Expect("¥13 / ¥55");
+        log << "PASS Jiading fried wings with seasoning" << std::endl;
+        At(3,"取面坯"); Make(5,"切面",2.5f); Make(14,"煮面",6);
+        At(24,"放入配料"); Expect("差烫青菜");
+        Picture("wok.png");
+        At(2,"取青菜"); Make(5,"切菜",2.5f); Make(14,"烫菜",3); Make(24,"炒面",5);
+        Plate(); At(9,"出餐");
         Expect("任务完成");
-        Expect("230 / 500");
+        Expect("¥28 / ¥55");
         Picture("night.png");
-        log << "PASS Jiading night reading, 180 + 50" << std::endl;
-
+        log << "PASS Nanchang noodles require both cooked ingredients, one subsidy" << std::endl;
         KeyTap(Key::KEY_P);
         Expect("营业暂停");
         KeyTap(Key::KEY_M);
@@ -266,14 +330,19 @@ int RunSceneTests(AppDelegate& app) {
         Tap(870, 200);
         Expect(music ? "音乐：开" : "音乐：关");
         Picture("pause.png");
+        Tap(406,200);
+        Expect("窗口接单  ·  今日菜单");
+        Tap(640,93);
+        Expect("营业暂停");
+        log << "PASS recipe book during pause" << std::endl;
         log << "PASS M and both music switches stay synchronized" << std::endl;
         KeyTap(Key::KEY_P);
         Expect("暂停");
-        Tap(1190, 685);
+        Tap(1230, 681);
         Expect("营业暂停");
         Tap(780, 306);
         Expect("3:30");
-        Tap(1190, 685);
+        Tap(1230, 681);
         Tap(640, 200);
         Expect("单人开始");
         log << "PASS keyboard pause, resume, restart, menu" << std::endl;
@@ -281,111 +350,78 @@ int RunSceneTests(AppDelegate& app) {
         Tap(855, 193);
         Expect("四平路校区\n学苑食堂");
         Expect("校友返校");
+        level = kitchen::BuildLevel(kitchen::LevelId::SunnyKitchen);
         Picture("spring.png");
-        // 先按键移动，再用摇杆移动。检查真实场景中的角色位置是否变化。
-        auto* scene = Director::getInstance()->getRunningScene();
-        if (!dynamic_cast<kitchen::ui::KitchenScene*>(scene)) throw std::runtime_error("No KitchenScene");
-        Press(Key::KEY_A, true);
-        for (int i = 0; i < 37; ++i) Frame(1.f / 30);
-        Press(Key::KEY_A, false);
+        Go(260,365,"接单");
+        KeyTap(Key::KEY_SPACE);
+        KeyTap(Key::KEY_E);
+        TouchStation(19);
+        Wait(.6f);
+        Expect("红烧大排");
+        Expect("番茄炒蛋");
+        Picture("orders.png");
+        Go(StationPoint(1).x,StationPoint(1).y,"取大排");
+        Press(Key::KEY_S, true);
+        for (int i = 0; i < 10; ++i) Frame(1.f / 30);
+        Press(Key::KEY_S, false);
         auto* view = Director::getInstance()->getOpenGLView();
         intptr_t id = 1;
-        float x = 92, y = 720 - 148;
+        const auto viewport = view->getViewPortRect();
+        float x = viewport.origin.x + 81 * view->getScaleX();
+        float y = viewport.origin.y + (720 - 124) * view->getScaleY();
         view->handleTouchesBegin(1, &id, &x, &y);
-        for (int i = 0; i < 12; ++i) Frame(1.f / 30);
+        for (int i = 0; i < 17; ++i) Frame(1.f / 30);
         view->handleTouchesEnd(1, &id, &x, &y);
         Expect("取大排");
         KeyTap(Key::KEY_SPACE);
-        Expect("大排 · 未切");
+        Expect("大排");
         log << "PASS keyboard, joystick, action" << std::endl;
-        Tap(640, 536);
-        for (int i = 0; i < 14; ++i) Frame(1.f / 30);
-        Picture("route.png");
-        Go(640, 536, "切配");
-        Tap(640, 536);
-        Expect("加工中");
-        Tap(1193, 96);
-        Expect("加工中");
-        for (int i = 0; i < 80; ++i) Frame(1.f / 30);
-        Expect("取出");
-        Tap(640, 536);
-        Go(821, 536, "加热");
-        Tap(821, 536);
-        for (int i = 0; i < 125; ++i) Frame(1.f / 30);
-        Expect("取出");
-        Picture("stove.png");
-        Tap(821, 536);
-        Go(583, 166, "放下");
-        Tap(583, 166);
-        Go(402, 171, "取餐盘");
-        Tap(402, 171);
-        Go(583, 166, "合并装盘");
-        Tap(583, 166);
-        Go(837, 171, "出餐");
-        Tap(837, 171);
-        Expect("100 / 400");
-        Picture("served.png");
-        log << "PASS tap route, processing, assembly, delivery" << std::endl;
-        Cook(271, 536, "取大排", 640, 821);
-        Plate(583);
-        AddGreens(583, 640, 821);
-        Use(837, 171, "出餐");
-        Expect("任务完成");
-        Expect("350 / 400");
+        At(5,"拍松");
+        Tap(1193,34); Expect("加工中");
+        Wait(2.5f); TouchStation(5);
+        At(6,"煎制");
+        At(17,"取餐盘");
+        Wait(4);
+        At(6,"直接装盘");
+        At(9,"出餐");
+        Expect("¥12 / ¥40");
+        log << "PASS collect pork directly with a plate" << std::endl;
+        At(34,"取番茄"); Make(5,"切块",2.5f);
+        At(24,"放入配料"); Expect("差蛋液");
+        At(35,"取鸡蛋"); Make(26,"打蛋",1.5f);
+        Make(24,"合炒",4.5f);
+        Plate(); At(9,"出餐");
+        Expect("¥21 / ¥40");
+        log << "PASS tomato and egg stir fry" << std::endl;
+        At(36,"取大米"); At(37,"蒸饭");
+        At(2,"取青菜"); Make(5,"切菜",2.5f); Make(14,"烫菜",3);
+        At(10,"放下"); At(17,"取餐盘"); At(10,"合并装盘");
+        At(37,"直接装盘"); Expect("剩 2 份饭"); Expect("校友套餐 2/3");
+        Picture("rice.png");
+        At(10,"放下");
+        At(1,"取大排"); Make(5,"拍松",2.5f); Make(6,"煎制",4);
+        At(10,"合并装盘"); At(9,"出餐");
+        Expect("任务完成"); Expect("¥41 / ¥40");
         Picture("mission.png");
-        log << "PASS Siping alumni, 100 + 200 + 50" << std::endl;
-        Cook(271, 536, "取大排", 640, 821);
-        Plate(583);
-        Use(837, 171, "出餐");
-        Expect("450 / 400");
-        // 以游戏允许的最大增量推进，仍通过房间的固定步长逻辑结算。
-        for (int i = 0; i < 750; ++i) Frame(0.25f);
-        Expect("再来一局");
+        log << "PASS three-part alumni combo and 3-portion rice cooker" << std::endl;
+        At(19,"接单"); TouchStation(19); TouchStation(19);
+        At(20,"取茶底"); Make(21,"调饮",3); At(9,"出餐"); Expect("¥47 / ¥40");
+        At(3,"取面坯"); At(22,"烘焙");
+        Wait(2); Picture("oven.png"); Wait(3);
+        TouchStation(22); Plate(); At(9,"出餐"); Expect("¥54 / ¥40");
+        log << "PASS brewed milk tea and baked bread" << std::endl;
+        for (int i=0; i<900 && !HasText(Director::getInstance()->getRunningScene(),"再来一局"); ++i) Frame(.25f);
         Expect("今日目标达成！");
-        Expect("校友返校  ·  任务完成，已含 +50 分");
-        Picture("finish.png");
-        Tap(490, 249);
-        Expect("0 / 400");
-        Expect("待交付");
-        log << "PASS finish, replay" << std::endl;
-
-        // 新手拿错原料可按 E 退回。放下后换另一件，交换时两格都必须保留。
-        Use(271, 545, "取大排");
-        Expect("放回原箱");
-        KeyTap(Key::KEY_E);
-        Expect("空手");
-        KeyTap(Key::KEY_E);
-        Use(550, 356, "暂存");
-        Expect("取回");
-        Use(361, 545, "取青菜");
-        Use(550, 356, "交换");
-        Expect("大排 · 未切");
-        Press(Key::KEY_SHIFT, true);
-        Press(Key::KEY_A, true);
-        for (int i = 0; i < 12; ++i) Frame(1.f / 30);
-        Press(Key::KEY_A, false);
-        Press(Key::KEY_SHIFT, false);
-        Frame(1.f / 30);
+        Expect("校友返校  ·  任务完成，已含补贴 +5 元");
+        Picture("result.png");
+        Tap(490,249);
+        Expect("¥0 / ¥40"); Expect("左侧窗口接单");
+        At(1,"取大排"); Expect("放回原箱");
+        KeyTap(Key::KEY_E); Expect("空手");
+        KeyTap(Key::KEY_E); At(15,"暂存"); Expect("取回");
+        At(2,"取青菜"); At(15,"交换"); Expect("大排");
         Picture("handoff.png");
-        Use(271, 545, "放回原箱");
-        Use(550, 356, "取回");
-        Expect("青菜 · 未切");
-        log << "PASS E, return, central counter, swap and Shift" << std::endl;
-
-        // 备菜时直接去拿空盘，等火候到了再从锅中盛菜。
-        Use(361, 545, "放回原箱");
-        Use(271, 545, "取大排");
-        Use(632, 545, "切配");
-        for (int i = 0; i < 80; ++i) Frame(1.f / 30);
-        Tap(632, 545);
-        Use(812, 545, "加热");
-        Use(763, 166, "取餐盘");
-        Go(812, 545, "直接装盘");
-        Tap(812, 545);
-        Expect("红烧大排");
-        Use(853, 166, "出餐");
-        Expect("100 / 400");
-        log << "PASS collect hot pork with a plate and serve" << std::endl;
+        log << "PASS revenue, restart, staging and exchange" << std::endl;
         Director::getInstance()->end();
         Frame();
         return 0;

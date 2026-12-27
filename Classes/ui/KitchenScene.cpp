@@ -13,8 +13,8 @@ USING_NS_CC;
 namespace kitchen::ui {
 namespace {
 
-const Vec2 kStickCenter(92, 96);
-constexpr float kThrow = 54.f;
+const Vec2 kStickCenter(81, 79);
+constexpr float kThrow = 42.f;
 constexpr float kDeadZone = 8.f;
 
 std::string FormatTime(float seconds) {
@@ -23,20 +23,18 @@ std::string FormatTime(float seconds) {
            std::to_string(whole % 60);
 }
 
-// 文案只解释操作意图。是否允许执行、能否得分仍由 GameSession 校验。
+// 文案只解释操作意图。是否允许执行、能否收款仍由 GameSession 校验。
 std::string ActionCaption(const Station* station, const Player& player) {
     if (!station) return "交互";
     const Item* hand = player.held_item ? &*player.held_item : nullptr;
-    const auto source = [hand](Ingredient i) -> std::string {
-        if (!hand) return "取" + IngredientName(i);
-        if (hand->kind == ItemKind::Food && hand->ingredient == i &&
-            !hand->chopped && hand->heat == HeatState::Raw) return "放回原箱";
+    const auto source = Supply(station->type);
+    if (source != Ingredient::None) {
+        if (!hand) return "取" + IngredientName(source);
+        if (hand->kind == ItemKind::Food && hand->ingredient == source) return "放回原箱";
         return "手中有物";
-    };
+    }
     switch (station->type) {
-        case StationType::PorkChopSource: return source(Ingredient::PorkChop);
-        case StationType::GreensSource: return source(Ingredient::Greens);
-        case StationType::DoughSource: return source(Ingredient::Dough);
+        case StationType::Customer: return hand ? "请先空手" : "接单";
         case StationType::PlateSource:
             if (!hand) return "取餐盘";
             return hand->kind == ItemKind::Plate && hand->foods.empty() ? "归还空盘" : "手中有物";
@@ -48,17 +46,18 @@ std::string ActionCaption(const Station* station, const Player& player) {
         case StationType::Assembly:
             if (!station->item) return "放下";
             return player.held_item ? "合并装盘" : "拿起";
-        case StationType::CuttingBoard:
-        case StationType::Stove:
-            if (station->type == StationType::Stove && station->item &&
-                station->item->heat == HeatState::Cooked && hand && hand->kind == ItemKind::Plate)
-                return "直接装盘";
-            if (station->item && hand) return "已占用";
-            if (station->IsProcessing()) return "加工中";
-            if (station->item) return station->item->IsBurnt() ? "取走焦菜" : "取出";
-            return station->type == StationType::Stove ? "加热" : "切配";
+        default: break;
     }
-    return "交互";
+    if (station->IsProcessing()) return "加工中";
+    if (station->item && !hand) return station->item->IsBurnt() ? "取走焦菜" : "取出";
+    if (!hand) return "放入食材";
+    if (hand->kind == ItemKind::Plate) return station->item ? "直接装盘" : "需要食材";
+    const auto food = hand->ingredient;
+    const auto* rule = station->item ? FindProcess(station->type, station->item->ingredient, food) :
+                                      FindProcess(station->type, food);
+    if (rule) return rule->verb;
+    if (station->item) return "已占用";
+    return MissingInput(station->type, food) != Ingredient::None ? "放入配料" : "配料不符";
 }
 
 bool HasOrder(const GameSnapshot& state, RecipeId id) {
@@ -67,84 +66,59 @@ bool HasOrder(const GameSnapshot& state, RecipeId id) {
     });
 }
 
-// 只针对现有两种双食材配方求缺项。手持餐盘和台面暂存统一使用这个判断。
-std::optional<Ingredient> MissingIngredient(const Item& plate, const Recipe& recipe) {
-    if (plate.foods.size() != 1 || recipe.required_foods.size() != 2) return std::nullopt;
-    const Ingredient have = plate.foods.front().ingredient;
-    const Ingredient first = recipe.required_foods[0].ingredient;
-    const Ingredient second = recipe.required_foods[1].ingredient;
-    if (have == first) return second;
-    if (have == second) return first;
-    return std::nullopt;
-}
-
-// 一盘大排或面条既能独立交付，也能补青菜做另一道菜。只提示当前有订单的选择，
-// 最终是否匹配仍由规则层判断。未交付的餐盘可以先寄存在装盘台上。
-std::string PlateHint(const Item& plate, const GameSnapshot& state) {
-    if (plate.foods.empty()) return "端盘去炉灶接熟食，或去装盘台合并";
-    std::string ready;
-    std::string additions;
-    for (const Recipe& recipe : RecipeBook::All()) {
-        if (!HasOrder(state, recipe.id)) continue;
-        if (RecipeBook::Matches(plate, recipe.id)) {
-            ready = recipe.name + "可出餐";
-            continue;
-        }
-        const auto missing = MissingIngredient(plate, recipe);
-        if (!missing) continue;
-        const std::string food = *missing == Ingredient::Dough ? "熟面条" : "熟" + IngredientName(*missing);
-        if (!additions.empty()) additions += "，或";
-        additions += "加" + food + "做" + recipe.name;
-    }
-    if (!ready.empty()) return additions.empty() ? ready : ready + "，也可" + additions;
-    if (!additions.empty()) return "放回装盘台，" + additions;
-    return "当前订单不需要这份搭配，可暂存到装盘台或回收";
-}
-
 std::string NextStep(const Player& player, const GameSnapshot& state) {
-    const auto& stations = state.stations;
-    const Item* item = player.held_item ? &*player.held_item : nullptr;
-    if (!item) {
-        for (const auto& s : stations) {
-            if (s.type == StationType::Stove && s.item && !s.IsProcessing())
-                return s.item->IsBurnt() ? "取出焦菜，送到回收桶" : "食材已熟！立即从炉灶取出";
+    using I = Ingredient;
+    const auto& hand = player.held_item;
+    const bool spring = state.level_id == LevelId::SunnyKitchen;
+    if (!hand) {
+        for (const auto& s : state.stations) {
+            const auto* rule = CurrentProcess(s);
+            if (s.portions && rule && rule->grace) return StationName(s.type) + "已做好，红条走完前取出";
         }
-        for (const auto& s : stations) {
-            if (!s.item) continue;
-            if (s.IsProcessing()) return StationName(s.type) + "正在加工，完成后再取出";
-            if (s.type == StationType::CuttingBoard) return "切配完成，拿起食材送到炉灶";
-            if (s.type == StationType::Assembly && s.item->kind == ItemKind::Food &&
-                s.item->heat == HeatState::Cooked) return "去餐盘架取空盘，回原装盘台合并";
+        if (state.orders.empty()) return "去左侧接单口，空手按 E / 空格接单";
+        for (const auto& s : state.stations) {
+            if (!s.item || s.portions || s.IsProcessing()) continue;
+            auto missing = MissingInput(s.type, s.item->ingredient);
+            if (missing != I::None) return StationName(s.type) + "还差" + IngredientName(missing);
         }
-        // 放回盘子是做双拼的中间步骤。已有单份熟食时提示缺哪种原料。
-        for (const auto& s : stations) {
-            if (s.type != StationType::Assembly || !s.item || s.item->kind != ItemKind::Plate) continue;
-            if (s.item->foods.empty()) return "餐盘已放好，去取食材切配、加热";
-            for (const auto& recipe : RecipeBook::All()) {
-                if (!HasOrder(state, recipe.id)) continue;
-                if (const auto missing = MissingIngredient(*s.item, recipe)) {
-                    return "要做" + recipe.name + "，取" + IngredientName(*missing) +
-                           "切配、加热，回原台合并";
-                }
+        for (const auto& s : state.stations) {
+            if (!s.item || !CurrentProcess(s)) continue;
+            return StationName(s.type) + (s.portions ? "已完成，按 E 取出" : "加工中，可以先备其他食材");
+        }
+        const auto& recipe = RecipeBook::Get(state.orders.front().recipe);
+        return recipe.name + " · " + recipe.instructions;
+    }
+    if (hand->IsBurnt()) return "焦物不可交付，去右下角回收桶清空";
+    for (const auto& o : state.orders) {
+        if (RecipeBook::Matches(*hand, o.recipe)) return "送到左侧出餐口，按 E 收款";
+    }
+    if (hand->kind == ItemKind::Plate) {
+        if (hand->foods.empty()) return "端盘直接取成品，或在装盘台与食物合并";
+        for (const auto& o : state.orders) {
+            if (!RecipeBook::Fits(*hand, o.recipe)) continue;
+            for (const auto& part : RecipeBook::Get(o.recipe).required_foods) {
+                if (std::none_of(hand->foods.begin(), hand->foods.end(),
+                    [&](const Item& f){return f.ingredient == part.ingredient;}))
+                    return "将盘放回装盘台，再加入" + IngredientName(part.ingredient);
             }
         }
-        return "WASD 移动 · E / 空格取放 · 点击工位走近，再点取放";
+        return "检查订单，或先将餐盘暂存在备料台";
     }
-    if (item->IsBurnt()) return "去回收桶清理焦菜";
-    if (item->kind == ItemKind::Plate) return PlateHint(*item, state);
-    if (!item->chopped) {
-        if (std::none_of(stations.begin(), stations.end(), [](const Station& s) {
-                return s.type == StationType::CuttingBoard && !s.item;
-            })) return "切配台已占用，可暂存在备料台或放回原箱";
-        return item->ingredient == Ingredient::Dough ? "把面坯送到切配台切面，切好再取" :
-            "把" + IngredientName(item->ingredient) + "送到切配台，切好再取";
+    switch (hand->ingredient) {
+        case I::Dough: return "面坯直接进烤箱做面包，做面条先去切配台";
+        case I::Boiled: return spring ? "到调味台泼油" : "放入炒锅，配烫青菜合炒";
+        case I::Blanched: return spring ? "和米饭、熟大排合盘" : "放入炒锅，配熟面合炒";
+        case I::BeatenEgg: return spring ? "送到炒锅，加番茄块" : "送到调理台，加肉糜";
+        case I::Egg: return spring ? "调理台打蛋" : "调理台加肉糜搅匀";
+        case I::MilkTea: return "单点可直接送，午茶套餐需和面包合盘";
+        default: break;
     }
-    if (item->heat == HeatState::Raw) return "去炉灶加热，熟后 4 秒内取出";
-    for (const auto& s : stations) {
-        if (s.type == StationType::Assembly && s.item && s.item->kind == ItemKind::Plate)
-            return "去放有餐盘的装盘台，合并这份熟食";
+    for (const auto& p : Processes()) {
+        if (hand->ingredient == p.first) {
+            return "去" + StationName(p.station) + (p.second == I::None ? "" : "加" + IngredientName(p.second)) + p.verb;
+        }
     }
-    return "去装盘台放下熟食，配上餐盘";
+    return "在装盘台搭配餐盘，按 E 合并";
 }
 
 }  // namespace
@@ -228,42 +202,32 @@ void KitchenScene::ConnectGuest() {
 }
 
 void KitchenScene::BuildInterface() {
-    scenery_ = Node::create();
-    addChild(scenery_, -4);
-    auto* tint = LayerColor::create(Color4B(9, 36, 61, 150), 1280, 720);
-    addChild(tint, -3);
-    Panel(this, 0, 606, 1280, 114, theme::Ink, 0);
-    score_label_ = Text(this, "0 / 0", 84, 685, 27, theme::Gold);
-    time_label_ = Text(this, "--:--", 84, 638, 36, Color::WHITE);
     board_.Attach(this);
-    pause_button_ = Button::Create("暂停", {1127, 637}, {136, 62}, [this] { Send("pause", true); }, theme::Blue);
+    const Color navy(33, 44, 72);
+    Panel(this, 1069, 642, 204, 69, theme::Gold, 7, 2);
+    Panel(this, 1071, 644, 200, 65, navy, 6, 2);
+    revenue_label_ = Text(this, "", 1136, 691, 20, theme::Gold);
+    revenue_label_->enableBold();
+    time_label_ = Text(this, "--:--", 1136, 659, 25, Color::WHITE);
+    pause_button_ = Button::Create("暂停", {1202, 651}, {61, 51}, [this] { Send("pause", true); }, theme::Slate);
     addChild(pause_button_, 6);
-
-    // 伙伴在首个快照到达前还不知道房主选择了哪张地图，先预留任务卡位置。
     mission_card_ = Node::create();
-    mission_card_->setPosition({14, 230});
+    mission_card_->setPosition({956, 574});
     addChild(mission_card_, 2);
-    Panel(this, 1125, 253, 141, 329, theme::Paper, 20);
-    role_label_ = Text(this, "", 1195, 551, 20, theme::Blue);
-    auto* portrait = Sprite::create("chefs.png", cocos2d::Rect(0, mode_ == PlayMode::Guest ? 512.f : 0.f, 256, 256));
-    SmoothIcon(portrait);
-    portrait->setScale(78.f / 256);
-    portrait->setPosition(1195, 496);
-    addChild(portrait, 3);
-    Text(this, "手中物品", 1195, 443, 17, theme::Slate);
-    held_label_ = Text(this, "", 1195, 407, 21);
-    Panel(this, 1139, 378, 113, 2, theme::Mist, 0);
-    network_label_ = Text(this, "", 1195, 314, 18, theme::Lake);
-    Panel(this, 1125, 164, 141, 76, theme::Ink, 16);
-    Text(this, "Shift  冲刺", 1195, 214, 18, theme::Paper);
-    Panel(this, 1140, 183, 111, 11, theme::Slate, 5);
+    Panel(this, 318, 0, 962, 74, navy, 0, 2);
+    Panel(this, 318, 72, 962, 2, theme::Gold, 0, 2);
+    role_label_ = Text(this, "", 392, 52, 16, theme::Mist);
+    held_label_ = Text(this, "", 392, 22, 19, theme::Gold);
+    network_label_ = Text(this, "", 416, 583, 15, Color::WHITE);
+    Panel(this, 353, mode_ == PlayMode::Solo ? 561 : 551, 126, mode_ == PlayMode::Solo ? 44 : 64, navy, 6, 2)->setOpacity(213);
+    Panel(this, 462, 10, 2, 52, theme::Slate, 0, 2);
+    Text(this, "Shift  冲刺", 1044, 49, 17, theme::Paper);
+    Panel(this, 989, 19, 111, 10, theme::Slate, 4, 2);
     stamina_ = DrawNode::create();
-    addChild(stamina_, 2);
-    Panel(this, 191, 11, 896, 83, theme::Ink, 20);
-    hint_label_ = Text(this, "", 640, 69, 24, theme::Gold);
-    event_label_ = Text(this, "", 640, 34, 20, theme::Mist);
-
-    action_button_ = Button::Create("交互", {1111, 36}, {160, 106},
+    addChild(stamina_, 3);
+    hint_label_ = Text(this, "", 719, 50, 20, theme::Gold);
+    event_label_ = Text(this, "", 719, 21, 16, theme::Mist);
+    action_button_ = Button::Create("交互", {1124, 12}, {140, 51},
         [this] { if (CanPlay()) Send("interact"); }, theme::Orange);
     addChild(action_button_, 6);
     // 单独的连接遮罩可以覆盖大厅、暂停与结算，也支持首次连接失败后立即返回。
@@ -287,25 +251,13 @@ void KitchenScene::BuildMissionCard(const KitchenLevel& level) {
     // 图标、菜名与食材直接读取关卡和菜谱，避免将具体任务写死在界面里。
     mission_card_->removeAllChildren();
     const auto& recipe = RecipeBook::Get(level.mission_recipe);
-    constexpr float center = 70.5F;
-    Panel(mission_card_, 0, 0, 141, 352, theme::Paper, 20);
-    Icon(mission_card_, Art::Bicycle, 28, 322, 31);
-    FitText(Text(mission_card_, "校园任务", 87, 322, 19, theme::Blue), 83);
-    Panel(mission_card_, 14, 297, 113, 2, theme::Mist, 0);
-    FitText(Text(mission_card_, level.mission_name, center, 274, 22, theme::Ink), 121);
-    Icon(mission_card_, RecipeIcon(level.mission_recipe), center, 212, 86);
-    FitText(Text(mission_card_, recipe.name, center, 151, 22, theme::Blue), 121);
-    std::string ingredients;
-    for (const Item& food : recipe.required_foods) {
-        if (!ingredients.empty()) ingredients += " + ";
-        ingredients += IngredientName(food.ingredient);
-    }
-    FitText(Text(mission_card_, ingredients, center, 118, 18, theme::Slate), 121);
-    FitText(Text(mission_card_, "首次 +" + std::to_string(kMissionBonus) + " 分",
-                 center, 81, 20, theme::Orange), 121);
-
+    Panel(mission_card_, 0, 0, 283, 49, Color(93,57,42), 5);
+    Panel(mission_card_, 2, 2, 279, 45, theme::Paper, 4);
+    Icon(mission_card_, RecipeIcon(level.mission_recipe), 29, 25, 49);
+    Text(mission_card_, level.mission_name, 111, 35, 16, theme::Ink);
+    Text(mission_card_, recipe.name + "  +" + std::to_string(kMissionBonus) + " 元", 111, 15, 15, theme::Orange);
     mission_stamp_node_ = Node::create();
-    mission_stamp_node_->setPosition({center, 36});
+    mission_stamp_node_->setPosition({225, 25});
     mission_stamp_node_->setRotation(-6.f);
     mission_card_->addChild(mission_stamp_node_, 1);
     mission_stamp_ = DrawNode::create();
@@ -330,12 +282,12 @@ void KitchenScene::RefreshMission(const GameSnapshot& state) {
     mission_status_->setTextColor(Color4B(color));
     FitText(mission_status_, 101);
     mission_stamp_node_->stopAllActions();
-    mission_stamp_node_->setScale(1.0F);
+    mission_stamp_node_->setScale(.85f);
     mission_stamp_node_->setRotation(state.mission_completed ? -8.f : -6.f);
     if (just_completed) {
         mission_stamp_node_->runAction(Sequence::create(
             ScaleTo::create(0.10F, 1.18F), ScaleTo::create(0.10F, 0.96F),
-            ScaleTo::create(0.06F, 1.0F), nullptr));
+            ScaleTo::create(0.06F, .85F), nullptr));
     }
 }
 
@@ -346,15 +298,15 @@ bool KitchenScene::CanPlay() const {
 
 void KitchenScene::BindInput() {
     auto* base = DrawNode::create();
-    base->drawSolidCircle(kStickCenter, 83, 0, 64, Color4F(0.04F, 0.18F, 0.31F, 0.86F));
-    base->drawCircle(kStickCenter, 77, 0, 64, false, Color4F(theme::Mist));
+    base->drawSolidCircle(kStickCenter, 66, 0, 64, Color4F(0.04F, 0.18F, 0.31F, 0.58F));
+    base->drawCircle(kStickCenter, 61, 0, 64, false, Color4F(theme::Mist));
     for (const Vec2 v : {Vec2(1, 0), Vec2(-1, 0), Vec2(0, 1), Vec2(0, -1)})
-        base->drawSolidCircle(kStickCenter + v * 65, 4, 0, 12, Color4F(theme::Gold));
+        base->drawSolidCircle(kStickCenter + v * 53, 4, 0, 12, Color4F(theme::Gold));
     addChild(base, 6);
     stick_ = DrawNode::create();
-    stick_->drawSolidCircle({0, -3}, 38, 0, 40, Color4F(theme::Ink));
-    stick_->drawSolidCircle(Vec2::ZERO, 38, 0, 40, Color4F(theme::Paper));
-    stick_->drawSolidCircle(Vec2::ZERO, 31, 0, 40, Color4F(theme::Blue));
+    stick_->drawSolidCircle({0, -3}, 28, 0, 40, Color4F(theme::Ink));
+    stick_->drawSolidCircle(Vec2::ZERO, 28, 0, 40, Color4F(theme::Paper));
+    stick_->drawSolidCircle(Vec2::ZERO, 23, 0, 40, Color4F(theme::Blue));
     stick_->setPosition(kStickCenter);
     addChild(stick_, 7);
 
@@ -362,7 +314,7 @@ void KitchenScene::BindInput() {
     auto* joystick = EventListenerTouchOneByOne::create();
     joystick->setSwallowTouches(true);
     joystick->onTouchBegan = [this](Touch* t, Event*) {
-        if (!CanPlay() || finger_ >= 0 || t->getLocation().distance(kStickCenter) > 97) return false;
+        if (!CanPlay() || finger_ >= 0 || t->getLocation().distance(kStickCenter) > 76) return false;
         CancelRoute();
         finger_ = t->getID();
         SetStick(t->getLocation());
@@ -506,14 +458,12 @@ void KitchenScene::RefreshView() {
     last_rendered_revision_ = state.revision;
     if (!rendered_level_ || rendered_level_->id != state.level_id) {
         rendered_level_ = BuildLevel(state.level_id);
-        scenery_->removeAllChildren();
-        Campus(scenery_, state.level_id);
         BuildMissionCard(*rendered_level_);
     }
     RefreshMission(state);
-    score_label_->setString(std::to_string(state.score) + " / " + std::to_string(state.target_score));
-    FitText(score_label_, 151);
-    score_label_->setTextColor(Color4B(state.won ? Color(115, 241, 183) : theme::Gold));
+    revenue_label_->setString("¥" + std::to_string(state.revenue) + " / ¥" + std::to_string(state.target_revenue));
+    FitText(revenue_label_, 118);
+    revenue_label_->setTextColor(Color4B(state.won ? Color(115, 241, 183) : theme::Gold));
     time_label_->setString(FormatTime(state.remaining_seconds));
     time_label_->setTextColor(Color4B(state.remaining_seconds < 30 ? Color(255, 142, 120) : Color::WHITE));
     role_label_->setString(mode_ == PlayMode::Solo ? "单人主厨" : player_id_ == 0 ? "P1  房主" : "P2  伙伴");
@@ -526,11 +476,15 @@ void KitchenScene::RefreshView() {
         held_label_->setString(DescribeItem(player.held_item ? &*player.held_item : nullptr));
         FitText(held_label_, 133);
         stamina_->clear();
-        RoundRect(stamina_, 1140, 183, 111.f * player.stamina / kStaminaSeconds, 11, 5,
+        RoundRect(stamina_, 989, 19, 111.f * player.stamina / kStaminaSeconds, 11, 5,
                   Color4F(player.exhausted ? theme::Orange : theme::Gold));
         if (route_.empty()) {
             if (nearest && nearest->type == StationType::Trash && player.held_item)
                 hint_label_->setString("丢弃会清空手中物品，想保留请放在备料台");
+            else if (nearest && nearest->type == StationType::Customer)
+                hint_label_->setString(player.held_item ? "先放下物品，再空手接单" :
+                    state.orders.size() >= size_t(rendered_level_->max_orders) ? "订单栏已满，请先出餐" :
+                    "按 E / 空格接过顾客餐票，倒计时从接单开始");
             else if (nearest && nearest->type == StationType::Staging)
                 hint_label_->setString("备料台 · 空手取回，持物暂存，双方都有物品时交换");
             else
@@ -542,16 +496,18 @@ void KitchenScene::RefreshView() {
                 break;
             }
         }
-        FitText(hint_label_, 858);
-        action_button_->SetText(route_.empty() ? ActionCaption(nearest, player) : "停止行走");
-        action_button_->SetFill(!nearest || nearest->IsProcessing() ? theme::Slate :
+        FitText(hint_label_, 490);
+        const bool full = nearest && nearest->type == StationType::Customer &&
+                          state.orders.size() >= size_t(rendered_level_->max_orders);
+        action_button_->SetText(!route_.empty() ? "停止行走" : full ? "单已满" : ActionCaption(nearest, player));
+        action_button_->SetFill(!nearest || full || nearest->IsProcessing() ? theme::Slate :
                                 nearest->type == StationType::Trash ? theme::Red : theme::Orange);
         break;
     }
     board_.Render(state, player_id_, nearest);
     if (notice_timer_ <= 0 && !state.event_log.empty()) {
         event_label_->setString(state.event_log.back());
-        FitText(event_label_, 860);
+        FitText(event_label_, 490);
     }
     RefreshPhaseOverlay();
     RefreshNetworkStatus();
@@ -638,34 +594,36 @@ void KitchenScene::RefreshPhaseOverlay() {
             if (!guest) modal_->addChild(Button::Create("重新开始", {659, 278}, {256, 68},
                 [this] { Restart(); }, theme::Orange));
             modal_->addChild(Button::Create("返回菜单", {521, 174}, {238, 57}, back, theme::Slate));
+            modal_->addChild(Button::Create("查菜谱", {315,175}, {188,55},
+                [this] { ShowRecipeBook(modal_); }, theme::Blue));
             AddMusicSwitch(modal_, {777, 175}, {188, 55});
         } else {
             Text(modal_, snapshot_->won ? "今日目标达成！" : "收餐了，再接再厉", 640, 520, 39,
                  snapshot_->won ? theme::Lake : theme::Orange);
-            FitText(Text(modal_, std::to_string(snapshot_->score) + " 分   /   目标 " +
-                         std::to_string(snapshot_->target_score) + " 分", 640, 448, 35), 610);
-            // 总分已含奖励，结算只说明来源，不在展示层再次加分。
+            FitText(Text(modal_, "营业额 " + std::to_string(snapshot_->revenue) + " 元   /   目标 " +
+                         std::to_string(snapshot_->target_revenue) + " 元", 640, 448, 35), 610);
+            // 营业额已含补贴，结算只说明来源。
             const bool completed = snapshot_->mission_completed;
             const std::string result = completed ?
-                "任务完成，已含 +" + std::to_string(kMissionBonus) + " 分" : "任务未完成";
+                "任务完成，已含补贴 +" + std::to_string(kMissionBonus) + " 元" : "任务未完成";
             FitText(Text(modal_, rendered_level_->mission_name + "  ·  " + result, 640, 390, 24,
                          completed ? theme::Lake : theme::Slate), 640);
             Text(modal_, guest ? "等待房主再开一局，或返回菜单" : "营业结束，可再来一局或更换校区",
                  640, 339, 21, theme::Slate);
-            // 最佳成绩按校区保存；只在本局结算时比较一次，不参与联机判定。
-            const std::string best_key = "best_score_" +
+            // 最高营业额按校区保存；只在本局结算时比较一次，不参与联机判定。
+            const std::string best_key = "best_revenue_" +
                 std::to_string(static_cast<int>(snapshot_->level_id));
             auto* prefs = UserDefault::getInstance();
             const int previous_best = prefs->getIntegerForKey(best_key.c_str(), 0);
-            const bool new_best = snapshot_->score > previous_best;
-            const int best = new_best ? snapshot_->score : previous_best;
+            const bool new_best = snapshot_->revenue > previous_best;
+            const int best = new_best ? snapshot_->revenue : previous_best;
             if (new_best) {
                 prefs->setIntegerForKey(best_key.c_str(), best);
                 prefs->flush();
             }
-            FitText(Text(modal_, new_best ? "新纪录！最佳成绩 " + std::to_string(best) + " 分"
-                                         : "最佳成绩 " + std::to_string(best) + " 分",
-                         640, 300, 22, new_best ? theme::Orange : theme::Slate), 610);
+            FitText(Text(modal_, new_best ? "新纪录！最高营业额 " + std::to_string(best) + " 元"
+                                         : "最高营业额 " + std::to_string(best) + " 元",
+                         640, 307, 21, new_best ? theme::Orange : theme::Slate), 610);
             if (!guest) modal_->addChild(Button::Create("再来一局", {365, 219}, {256, 68},
                 [this] { Restart(); }, theme::Lake));
             modal_->addChild(Button::Create("返回菜单", {guest ? 512.f : 659.f, 219}, {256, 68}, back));
@@ -735,7 +693,7 @@ void KitchenScene::Notify(const std::string& text) {
     notice_->setVisible(overlay);
     Label* label = overlay ? notice_ : event_label_;
     label->setString(text);
-    FitText(label, 854);
+    FitText(label, overlay ? 854 : 490);
 }
 
 void KitchenScene::OnServerMessage(const Json& value) {

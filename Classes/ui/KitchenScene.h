@@ -80,7 +80,6 @@ private:
     std::deque<std::string> transport_errors_;
 
     KitchenBoard board_;
-    cocos2d::Node* scenery_{};
     cocos2d::Node* mission_card_{};
     cocos2d::Node* mission_stamp_node_{};
     cocos2d::DrawNode* mission_stamp_{};
@@ -90,7 +89,7 @@ private:
     cocos2d::Label* connection_detail_{};
     cocos2d::Label* connection_title_{};
     cocos2d::Label* modal_detail_{};
-    cocos2d::Label* score_label_{};
+    cocos2d::Label* revenue_label_{};
     cocos2d::Label* time_label_{};
     cocos2d::Label* role_label_{};
     cocos2d::Label* held_label_{};

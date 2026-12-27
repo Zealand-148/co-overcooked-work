@@ -70,27 +70,6 @@ void MoveTo(GameSession& session, std::initializer_list<Vec2> waypoints) {
 
 const Player& PlayerState(GameSession& session) { return session.players().at(0); }
 
-// 这两个助手重现学苑食堂的先放盘路线，后续用例在取走切好的大排后分支。
-void PreparePlate(GameSession& session) {
-    MoveTo(session, {{390, 450}, {270, 450}, {270, 135}});
-    const ActionResult plate_pick = session.Interact(0);
-    Check(plate_pick.accepted, "Plate source failed: " + plate_pick.message +
-          "; position " + std::to_string(PlayerState(session).position.x) + "," +
-          std::to_string(PlayerState(session).position.y));
-    MoveTo(session, {490, 135});
-    Check(session.Interact(0).accepted, "Plate should be placeable on assembly station");
-}
-
-void FetchAndCutPorkChop(GameSession& session) {
-    MoveTo(session, {{340, 135}, {340, 450}, {110, 450}});
-    Check(session.Interact(0).accepted, "Pork chop source should give a pork chop");
-    MoveTo(session, {560, 450});
-    Check(session.Interact(0).accepted, "Food should enter cutting board");
-    Advance(session, 2.6F);
-    Check(session.Interact(0).accepted, "Cut food should be taken from board");
-    Check(PlayerState(session).held_item->chopped, "Cutting must change ingredient state");
-}
-
 // 验证 UI 与规则共用的指向结果，尤其是触及范围边界及多个工位完全等距时。
 void TestStationTargeting() {
     GameSession session(LevelId::SunnyKitchen);
@@ -177,9 +156,32 @@ void TestRoutesToStations() {
     blocked.walls.push_back({{350, 290}, {8, 290}});
     Check(RouteToStation(blocked, PlayerState(session), 1).empty(),
           "A full-height wall must block access to the pork chop station");
-    // 手动贴住食材箱侧面的墙角后仍须能找路离开。
-    MoveTo(session, {{408, 450}, {408, 560}});
-    Check(FollowRoute(session, 1), "A player near the top wall must be able to leave the narrow gap");
+    MoveTo(session, {{267, 450}, {267, 469}});
+    Check(FollowRoute(session, 1), "A player hugging the top row must still reach the pork box");
+}
+
+ActionResult Visit(GameSession& s, int id, int seat = 0) {
+    const auto* near = NearestStation(s.players()[seat], s.stations());
+    if ((!near || near->id != id) && !FollowRoute(s, id, seat))
+        throw std::runtime_error("Route failed at #" + std::to_string(id) + " remaining " + std::to_string(s.remaining_seconds()));
+    return s.Interact(seat);
+}
+
+void Use(GameSession& s, int id, int seat = 0) {
+    const auto action = Visit(s, id, seat);
+    Check(action.accepted, "Station #" + std::to_string(id) + ": " + action.message);
+}
+
+void Cook(GameSession& s, int source) {
+    Use(s, source);
+    Use(s, 5);
+    Advance(s, kCutSeconds + .1f);
+    Use(s, 5);
+    Check(PlayerState(s).held_item->ingredient == Ingredient::Tenderized, "Cutting must change ingredient state");
+    Use(s, 6);
+    for (int frame = 0; frame < 120; ++frame) s.Tick(kFixedStep);
+    Use(s, 6);
+    Check(PlayerState(s).held_item->ingredient == Ingredient::CookedChop, "Heat must finish at 4 seconds");
 }
 
 // 走完学苑食堂的取料、加工、装盘和出餐路径，检查一次交付只更改一张订单。
@@ -188,30 +190,27 @@ void TestRecipesAndDelivery() {
     Check(!session.Interact(0).accepted, "Lobby interaction must be rejected");
     Check(session.StartGame(0).accepted, "Single player starts without network");
     const size_t order_capacity = static_cast<size_t>(BuildLevel(LevelId::SunnyKitchen).max_orders);
-    Check(session.orders().size() == order_capacity, "Multiple independent orders must be visible");
-    PreparePlate(session);
-    FetchAndCutPorkChop(session);
-    MoveTo(session, {780, 450});
-    Check(session.Interact(0).accepted, "Chopped food should enter stove");
-    // 精确走完 120 个 30 Hz 时间步，防止显示已满时还要额外等一帧。
-    for (int frame = 0; frame < 120; ++frame) session.Tick(kFixedStep);
-    Check(session.Interact(0).accepted, "Cooked food should be collected");
-    Check(PlayerState(session).held_item->heat == HeatState::Cooked, "Heat should finish at 4 seconds");
-    MoveTo(session, {{780, 200}, {490, 135}});
+    Check(session.orders().empty(), "The order rail must start empty");
+    for (size_t i = 0; i < order_capacity; ++i) Use(session, 19);
+    Check(session.orders().size() == order_capacity && !Visit(session, 19).accepted &&
+          session.next_customer() == 4, "Full counter must leave the next customer in line");
+    Use(session, 4);
+    Use(session, 8);
+    Cook(session, 1);
+    Check(FollowRoute(session, 8), "Must reach assembly");
     const ActionResult combined = session.Interact(0);
     Check(combined.accepted && combined.message.find(RecipeBook::Get(RecipeId::BraisedChop).name) !=
           std::string::npos, "Assembly feedback must name the plate now held by the player");
     Check(RecipeBook::Matches(*PlayerState(session).held_item, RecipeId::BraisedChop),
           "Plate should exactly match braised pork chop");
-    MoveTo(session, {800, 135});
-    Check(session.Interact(0).accepted, "Braised pork chop delivery should succeed");
-    Check(session.score() == 100 && !PlayerState(session).held_item.has_value(),
-          "Delivery awards exactly one order and releases held plate");
-    Check(session.orders().size() == order_capacity && session.orders()[0].id == 2,
-          "Only the matching order should be removed and a new one issued");
-
-    Check(!session.mission_completed() && session.orders().back().recipe == RecipeId::NanchangNoodles,
-          "Sunny kitchen must offer Nanchang noodles next without granting an unrelated mission");
+    Use(session, 9);
+    Check(session.revenue() == 12 && !PlayerState(session).held_item.has_value(),
+          "Delivery charges the menu price exactly once and releases held plate");
+    Check(session.orders().size() == order_capacity - 1 && session.orders()[0].id == 2,
+          "Delivery cannot automatically take a waiting customer's order");
+    Use(session, 19);
+    Check(!session.mission_completed() && session.orders().back().recipe == RecipeId::OilNoodles,
+          "Manual refill should admit the next customer without a mission reward");
 
     const Item plate = [] {
         Item item = Item::Plate();
@@ -222,11 +221,11 @@ void TestRecipesAndDelivery() {
     Check(!RecipeBook::Matches(plate, RecipeId::OilNoodles), "Wrong ingredient cannot match recipe");
     Check(!RecipeBook::Matches(plate, RecipeId::AlumniCombo), "Missing second ingredient cannot match");
     const auto& recipes = RecipeBook::All();
-    Check(recipes.size() == 4, "All four campus dishes should be registered");
-    Check(recipes[2].required_foods.size() == 2, "Alumni combo must combine two ingredients");
+    Check(recipes.size() == 12, "All twelve campus dishes should be registered");
+    Check(recipes[2].required_foods.size() == 3, "Alumni combo must combine three ingredients");
     Item noodles = Item::Plate();
     noodles.foods = RecipeBook::Get(RecipeId::OilNoodles).required_foods;
-    Check(noodles.foods.size() == 1 && noodles.foods[0].ingredient == Ingredient::Dough &&
+    Check(noodles.foods.size() == 1 && noodles.foods[0].ingredient == Ingredient::OilNoodles &&
           RecipeBook::Matches(noodles, RecipeId::OilNoodles) &&
           !RecipeBook::Matches(noodles, RecipeId::NanchangNoodles),
           "Oil noodles need prepared dough, Nanchang noodles also need greens");
@@ -234,127 +233,134 @@ void TestRecipesAndDelivery() {
                  "An unknown recipe must not default to braised pork chop");
 }
 
-// 秋谷苑首批 #1 与 #4 都是校友套餐。先放青菜再拿餐盘，试交错单，补大排后再次出餐。
-void TestIslandCombinationAndOrderPriority() {
-    GameSession session(LevelId::IslandKitchen);
-    session.StartGame(0);
-    auto prepare = [&](float source_x) {
-        MoveTo(session, {{360, 450}, {source_x, 450}});
-        Check(session.Interact(0).accepted, "Island ingredient pickup failed");
-        MoveTo(session, {515, 450});
-        Check(session.Interact(0).accepted, "Island cutting failed");
-        Advance(session, kCutSeconds + 0.1F);
-        Check(session.Interact(0).accepted, "Island chopped food pickup failed");
-        MoveTo(session, {795, 450});
-        Check(session.Interact(0).accepted, "Island heating failed");
-        Advance(session, kCookSeconds + 0.1F);
-        Check(session.Interact(0).accepted, "Island cooked food pickup failed");
-        MoveTo(session, {{850, 450}, {850, 130}, {485, 130}});
-        Check(session.Interact(0).accepted, "Island assembly failed");
-    };
-    prepare(220);  // 台上只有一份加工好的青菜。
-    MoveTo(session, {270, 130});
-    Check(session.Interact(0).accepted, "Could not collect a plate for the greens");
-    MoveTo(session, {485, 130});
-    Check(session.Interact(0).accepted && PlayerState(session).held_item->foods.size() == 1,
-          "A held plate must collect the food on the counter");
-    MoveTo(session, {{900, 130}, {900, 360}, {920, 360}});
-    Check(session.Interact(0).code == RejectCode::OrderUnavailable &&
-          PlayerState(session).held_item.has_value() && session.score() == 0,
-          "Submitting a partial dish must preserve the plate and score");
-    Check(!session.mission_completed(), "A rejected dish cannot complete a mission");
-
-    // 取回被拒的原餐盘并放回台面，以倒序添加大排验证食材匹配与摆放先后无关。
-    MoveTo(session, {{900, 360}, {900, 130}, {485, 130}});
-    Check(session.Interact(0).accepted, "Could not put down a partial dish");
-    MoveTo(session, {360, 130});
-    prepare(110);
-    Check(RecipeBook::Matches(*PlayerState(session).held_item, RecipeId::AlumniCombo),
-          "Reverse ingredient order must still match an alumni combo");
-    MoveTo(session, {{900, 130}, {900, 360}, {920, 360}});
-    Check(session.Interact(0).accepted && session.score() == 200,
-          "Serving a combined dish must grant exactly one reward");
-    Check(session.orders().size() == 4 && session.orders().front().id == 2 &&
-          session.orders()[2].id == 4 && session.orders().back().id == 5,
-          "Identical deadlines must consume only the earlier order and append a fresh one");
-    Check(!session.mission_completed() && session.orders().back().recipe == RecipeId::OilNoodles,
-          "The alumni combo is not the island mission, and the fifth order must offer oil noodles");
+// 沿真实地图投料。未完成时试取、同步快照，完成时再取。
+void ProcessAt(GameSession& s, int id, float seconds) {
+    Use(s, id);
+    const auto& player = PlayerState(s);
+    const auto* station = NearestStation(player, s.stations());
+    Check(station->IsProcessing() && !s.Interact(0).accepted, "Process cannot be interrupted");
+    const auto snapshot = SnapshotFromJson(SnapshotToJson(s, 42));
+    Check(NearestStation(snapshot.players[0], snapshot.stations)->IsProcessing(), "Sync process");
+    const int steps = int(std::round(seconds / kFixedStep));
+    for (int frame = 0; frame < steps - 1; ++frame) s.Tick(kFixedStep);
+    Check(station->IsProcessing(), "Finishing early");
+    s.Tick(kFixedStep);
+    Check(!station->IsProcessing() && station->portions > 0 && ValidBatch(*station), "Finish on time");
+    Use(s, id);
 }
 
-// 用同一套工位操作完成两种双食材任务，仅第二份原料因关卡不同而变化。
-// 走位、取料、计时和出餐全部经公开接口执行，不能直接注入餐盘或改分数。
-ActionResult ServeMissionDish(GameSession& session, int second_source) {
-    auto use = [&](int id) {
-        const Station* nearby = NearestStation(PlayerState(session), session.stations());
-        if ((!nearby || nearby->id != id) && !FollowRoute(session, id)) {
-            throw std::runtime_error("Mission route failed at station #" + std::to_string(id));
-        }
-        const ActionResult action = session.Interact(0);
-        if (!action.accepted) {
-            throw std::runtime_error("Mission interaction failed at #" + std::to_string(id) + ": " + action.message);
-        }
-        return action;
-    };
-    auto prepare = [&](int source) {
-        use(source);
-        use(5);  // 切配台，等待完成后再取回。
-        Advance(session, kCutSeconds + 0.1F);
-        use(5);
-        use(6);  // 炉灶。
-        Advance(session, kCookSeconds + 0.1F);
-        use(6);
-        use(8);  // 将熟食装入台上的盘中，成品随即回到玩家手里。
-    };
-    use(4);  // 取空餐盘。
-    use(8);
-    prepare(2);  // 先装青菜，再放回同一个装盘台。
-    use(8);
-    prepare(second_source);
-    return use(9);
+void TestIslandCombination() {
+    using I = Ingredient;
+    using R = RecipeId;
+    GameSession s(LevelId::IslandKitchen);
+    s.StartGame(0);
+    for (int i = 0; i < 4; ++i) Use(s, 19);
+    Use(s, 34);
+    Check(!Visit(s, 39).accepted, "Wings need scoring");
+    ProcessAt(s, 11, 2.5f);
+    ProcessAt(s, 39, 5);
+    Check(!Visit(s, 9).accepted && PlayerState(s).held_item->ingredient == I::FriedWing, "Season wings first");
+    ProcessAt(s, 33, 1.5f);
+    Use(s, 8); Use(s, 4); Use(s, 8); Use(s, 9);
+    Check(s.revenue() == 13, "Wing sale");
+    Use(s, 35); ProcessAt(s, 11, 2.5f); ProcessAt(s, 39, 5);
+    Check(!Visit(s, 33).accepted, "Ribs cannot use wing seasoning");
+    ProcessAt(s, 40, 4);
+    Use(s, 8); Use(s, 4); Use(s, 8); Use(s, 9);
+    Check(s.revenue() == 27, "Ribs sale");
+    Use(s, 36); Use(s, 26); Use(s, 37); ProcessAt(s, 26, 2);
+    Use(s, 38); Advance(s, 14); Use(s, 38);
+    Check(PlayerState(s).held_item->ingredient == I::SteamedEgg, "Steamer keeps warm");
+    ProcessAt(s, 33, 1);
+    Use(s, 8); Use(s, 4); Use(s, 8);
+    Check(RecipeBook::Matches(*PlayerState(s).held_item,R::SoyEgg), "Soy dressing completes egg");
+    Use(s, 9);
+    Check(s.revenue() == 39, "Steamed egg sale");
+
+    GameSession t(LevelId::SunnyKitchen);
+    t.StartGame(0);
+    Use(t,19); Use(t,19);
+    Use(t,35); ProcessAt(t,26,1.5f); Use(t,24);
+    Advance(t, 12);
+    auto state = SnapshotFromJson(SnapshotToJson(t,1));
+    auto* wok = NearestStation(state.players[0], state.stations);
+    Check(!wok->IsProcessing() && wok->elapsed == 0 && MissingInput(wok->type,wok->item->ingredient)
+          == I::TomatoChunks, "Wait for tomato without heating");
+    Use(t,1);
+    Check(!Visit(t,24).accepted && PlayerState(t).held_item->ingredient == I::PorkChop, "No wrong pairs");
+    Use(t,1); Use(t,34); ProcessAt(t,5,2.5f); ProcessAt(t,24,4.5f);
+    Use(t,8); Use(t,4); Use(t,8); Use(t,9);
+    Check(t.revenue() == 9, "Tomato sale");
+    Use(t,19); Use(t,19);
+    Use(t,3); ProcessAt(t,5,2.5f); ProcessAt(t,14,6);
+    Check(!Visit(t,9).accepted, "Boiled noodles still need oil");
+    ProcessAt(t,33,2);
+    Use(t,8); Use(t,4); Use(t,8); Use(t,9);
+    Check(t.revenue() == 17, "Oil noodle sale");
+}
+
+ActionResult ServeMissionDish(GameSession& s) {
+    const bool sunny = s.level().id == LevelId::SunnyKitchen;
+    if (sunny) {
+        Use(s,36); Use(s,37);
+    } else {
+        Use(s,3); ProcessAt(s,5,2.5f); ProcessAt(s,14,6); Use(s,24);
+    }
+    Use(s,2); ProcessAt(s,5,2.5f); ProcessAt(s,14,3);
+    if (sunny) {
+        Use(s,10); Use(s,17); Use(s,10); Use(s,37);
+        const auto snap = SnapshotFromJson(SnapshotToJson(s,1));
+        Check(NearestStation(snap.players[0],snap.stations)->portions == 2 &&
+              !RecipeBook::Matches(*PlayerState(s).held_item, RecipeId::AlumniCombo),
+              "Two spare rice portions, partial plate");
+        Use(s,10); Cook(s,1); Use(s,10);
+    } else {
+        ProcessAt(s,24,5); Use(s,10); Use(s,17); Use(s,10);
+    }
+    Check(RecipeBook::Matches(*PlayerState(s).held_item,s.level().mission_recipe), "Mission dish");
+    return Visit(s,9);
 }
 
 void TestCampusMissions() {
-    for (LevelId id : {LevelId::SunnyKitchen, LevelId::IslandKitchen}) {
-        GameSession session(id);
-        session.StartGame(0);
-        const bool sunny = id == LevelId::SunnyKitchen;
-        const RecipeId mission = sunny ? RecipeId::AlumniCombo : RecipeId::NanchangNoodles;
-        const int second_source = sunny ? 1 : 3;  // 大排箱或面坯箱。
-        const int base_points = sunny ? 200 : 180;
-        Check(!session.mission_completed() && session.level().mission_recipe == mission &&
-              session.level().mission_name == (sunny ? "校友返校" : "图书馆夜读"),
-              "Each kitchen must start with its own pending mission");
-        Check(session.orders()[sunny ? 2 : 1].recipe == mission,
-              "Each campus mission must be available in the initial orders");
-
-        const auto& ticket = session.orders()[sunny ? 2 : 1];
-        const auto& simple = session.orders()[sunny ? 0 : 2];
-        Check(ticket.initial_seconds == (sunny ? 75.f : 85.f) &&
-              simple.initial_seconds == (sunny ? 55.f : 65.f),
-              "Only dishes requiring the second preparation trip get 20 extra seconds");
-        const auto first = ServeMissionDish(session, second_source);
-        Check(session.mission_completed() && session.score() == base_points + 50 &&
-              first.message.find(session.level().mission_name) != std::string::npos,
-              "The first mission delivery must award and announce a 50 point bonus");
-        const auto snapshot = SnapshotFromJson(SnapshotToJson(session, 1));
-        Check(snapshot.mission_completed && snapshot.score == session.score(),
-              "The guest snapshot must carry mission completion and the full score");
-
-        // 推进游戏时钟直到下一份任务菜出现，再按原路线重做。
-        auto offered = [&] {
-            return std::any_of(session.orders().begin(), session.orders().end(),
-                               [mission](const Order& order) { return order.recipe == mission; });
-        };
-        while (!offered() && session.phase() == Phase::Playing) session.Tick(kFixedStep);
-        Check(offered(), "A second mission order must appear before the end of the level");
-        const auto second = ServeMissionDish(session, second_source);
-        Check(session.mission_completed() && session.score() == 2 * base_points + 50 &&
-              second.message.find(session.level().mission_name) == std::string::npos,
-              "A later delivery must score only its base points");
-        session.Reset();
-        Check(!session.mission_completed() && session.score() == 0 &&
-              !SnapshotFromJson(SnapshotToJson(session, 2)).mission_completed,
-              "Reset must clear both the mission bonus and its snapshot flag");
+    for (auto id : {LevelId::SunnyKitchen, LevelId::IslandKitchen}) {
+        GameSession s(id);
+        s.StartGame(0);
+        const auto mission = s.level().mission_recipe;
+        const int price = RecipeBook::Get(mission).price;
+        for (int i = 0; i < s.level().max_orders; ++i) Use(s,19);
+        Check(!s.mission_completed() && s.orders()[2].recipe == mission && s.orders()[2].initial_seconds == 95,
+              "Mission starts pending");
+        const auto sale = ServeMissionDish(s);
+        const auto snap = SnapshotFromJson(SnapshotToJson(s,1));
+        Check(sale.accepted && snap.mission_completed && snap.revenue == price + kMissionBonus,
+              "Mission payment and subsidy shared");
+        // 清掉上一轮订单，交付奶茶和面包，再接一张任务单。
+        if (id == LevelId::SunnyKitchen) {
+            Use(s,19);
+            while (s.orders().size() > 1) Advance(s,1);
+        } else {
+            while (!s.orders().empty()) Advance(s,1);
+        }
+        Use(s,19); Use(s,19);
+        if (id == LevelId::SunnyKitchen) {
+            Use(s,3); ProcessAt(s,5,2.5f); ProcessAt(s,14,6); ProcessAt(s,33,2);
+            Use(s,8); Use(s,4); Use(s,8); Use(s,9);
+        }
+        Use(s,20); ProcessAt(s,21,3); Use(s,9);
+        Use(s,3); ProcessAt(s,22,5); Use(s,8); Use(s,4); Use(s,8); Use(s,9);
+        if (id == LevelId::IslandKitchen) {
+            Use(s,19); Use(s,19);
+            Use(s,20); ProcessAt(s,21,3); Use(s,8); Use(s,4); Use(s,8); Use(s,8);
+            Use(s,3); ProcessAt(s,22,5); Use(s,8); Use(s,9);
+        } else {
+            Use(s,37); Use(s,12); Use(s,37); Use(s,15);
+            Check(!Visit(s,37).accepted, "Rice batch exhausted");
+        }
+        for (int i=0; i<3; ++i) Use(s,19);
+        const int before = s.revenue();
+        Check(ServeMissionDish(s).accepted && s.revenue() == before + price, "Only one subsidy");
+        s.Reset();
+        Check(!s.mission_completed() && !s.revenue() && s.orders().empty(), "Reset campus mission");
     }
 }
 
@@ -362,18 +368,18 @@ void TestCampusMissions() {
 void TestHandsProcessingBurnAndRestart() {
     GameSession session(LevelId::SunnyKitchen, 1);
     session.StartGame(0);
-    MoveTo(session, {110, 450});
-    session.Interact(0);
+    Use(session, 19);
+    Use(session, 1);
     const Item original = *PlayerState(session).held_item;
-    const int score = session.score();
+    const int revenue = session.revenue();
     Check(session.Interact(0).accepted && !PlayerState(session).held_item, "Can return untouched pork");
     Check(session.Interact(0).accepted, "Can fetch pork again");
     MoveTo(session, {220, 450});
     Check(session.Interact(0).code == RejectCode::HandsFull, "Cannot return pork to a greens crate");
-    Check(PlayerState(session).held_item->ingredient == original.ingredient && session.score() == score,
-          "Rejected command cannot mutate hand or score");
+    Check(PlayerState(session).held_item->ingredient == original.ingredient && session.revenue() == revenue,
+          "Rejected command cannot mutate hand or revenue");
     MoveTo(session, {780, 450});
-    Check(session.Interact(0).code == RejectCode::NotReady, "Heating must require prior chopping");
+    Check(session.Interact(0).code == RejectCode::NeedsFood, "Heating must require prior chopping");
     Check(PlayerState(session).held_item.has_value(), "Invalid stove operation cannot consume food");
     MoveTo(session, {560, 450});
     session.Interact(0);
@@ -409,12 +415,10 @@ void TestHandsProcessingBurnAndRestart() {
     session.Tick(kBurnSeconds - processing_time);
     session.Interact(0);
     Check(PlayerState(session).held_item->IsBurnt(), "Food left after cooking must burn");
-    MoveTo(session, {800, 135});
-    const ActionResult burnt = session.Interact(0);
-    Check(!burnt.accepted && burnt.message.find("回收桶") != std::string::npos && session.score() == 0,
+    const ActionResult burnt = Visit(session, 9);
+    Check(!burnt.accepted && burnt.message.find("回收桶") != std::string::npos && session.revenue() == 0,
           "Burnt food must direct the player to trash without scoring");
-    MoveTo(session, {1030, 135});
-    Check(session.Interact(0).accepted && !PlayerState(session).held_item.has_value(),
+    Check(Visit(session, 7).accepted && !PlayerState(session).held_item.has_value(),
           "Trash must clear burnt items");
     session.SetPaused(0, true);
     session.StartGame(0);
@@ -431,12 +435,12 @@ void TestCollisionsAndInvalidInput() {
     MoveTo(session, {560, 450});
     session.SetDirection(0, 0.0F, 1.0F);
     Advance(session, 1.0F);
-    Check(PlayerState(session).position.y <= 462.01F, "Station collision must block crossing");
+    Check(PlayerState(session).position.y <= 470.01F, "Station collision must block crossing");
     MoveTo(session, {390, 450});
     MoveTo(session, {560, 390});
     session.SetDirection(0, 0.0F, -1.0F);
     Advance(session, 1.0F);
-    Check(PlayerState(session).position.y >= 345.9F, "Wall collision must block crossing");
+    Check(PlayerState(session).position.y >= 343.9F, "Wall collision must block crossing");
     session.SetDirection(0, std::numeric_limits<float>::quiet_NaN(),
                        std::numeric_limits<float>::infinity());
     session.SetDirection(0, 100.0F, 100.0F);
@@ -445,8 +449,8 @@ void TestCollisionsAndInvalidInput() {
           "Non-finite and oversized input cannot produce corrupt position");
     Check(!session.Interact(99).accepted, "Invalid player ID must be rejected");
     session.Reset();
-    Check(session.score() == 0 && session.orders().empty() && session.phase() == Phase::Lobby,
-          "Restart must reset score, orders and phase");
+    Check(session.revenue() == 0 && session.orders().empty() && session.phase() == Phase::Lobby,
+          "Restart must reset revenue, orders and phase");
     Check(session.stations().size() == BuildLevel(LevelId::SunnyKitchen).stations.size(),
           "Restart must restore every workstation");
 }
@@ -455,6 +459,8 @@ void TestCollisionsAndInvalidInput() {
 void TestProtocolAndRoomConcurrency() {
     GameSession session(LevelId::IslandKitchen, 1);
     session.StartGame(0);
+    Use(session, 19);
+    Use(session, 19);
     session.Tick(0.1F);
     const GameSnapshot snapshot = SnapshotFromJson(SnapshotToJson(session, 4));
     Check(snapshot.level_id == LevelId::IslandKitchen && snapshot.players.size() == 1,
@@ -492,10 +498,19 @@ void TestProtocolAndRoomConcurrency() {
 
     // 玩家下标、碰撞盒、计时器都直接驱动界面，应在反序列化阶段拒绝失真的快照。
     const Json baseline = SnapshotToJson(session, 4);
-    Check(kProtocolVersion == 3 && !snapshot.mission_completed &&
-          snapshot.orders.at(1).recipe == RecipeId::NanchangNoodles,
-          "Protocol three must carry campus dishes and a pending mission");
+    Check(kProtocolVersion == 4 && !snapshot.mission_completed &&
+          snapshot.orders.at(1).recipe == RecipeId::SweetRibs,
+          "Protocol four must carry campus dishes and a pending mission");
     CheckInvalid([] { DecodeMessage(R"({"protocol":2,"type":"join"})"); }, "V2 cannot infer new counters");
+    CheckInvalid([] { DecodeMessage(R"({"protocol":3,"type":"join"})"); }, "V3 cannot interpret orders");
+    for (const auto& key : {"second","portions","elapsed"}) {
+        Json invalid = baseline;
+        invalid["stations"][0][key] = 3;
+        CheckInvalid([&]{ SnapshotFromJson(invalid); }, "Cannot process food at a supply");
+    }
+    Json bad_queue = baseline;
+    bad_queue["next_customer"] = 2;
+    CheckInvalid([&] { SnapshotFromJson(bad_queue); }, "Waiting customers cannot have active tickets");
     Json bad_player = baseline;
     bad_player["players"][0]["facing"] = 4;
     CheckInvalid([&] { SnapshotFromJson(bad_player); }, "Reject out-of-bounds chef frame");
@@ -509,12 +524,12 @@ void TestProtocolAndRoomConcurrency() {
     CheckInvalid([&] { SnapshotFromJson(bad_mission); }, "The mission flag must be a boolean");
     bad_mission["mission_completed"] = true;
     CheckInvalid([&] { SnapshotFromJson(bad_mission); }, "Zero points cannot cover the mission reward");
-    bad_mission["score"] = 230;
+    bad_mission["revenue"] = 15;
     bad_mission["phase"] = static_cast<int>(Phase::Lobby);
     CheckInvalid([&] { SnapshotFromJson(bad_mission); }, "Lobby snapshots cannot carry a completed mission");
     Json unknown_dish = baseline;
-    unknown_dish["orders"][0]["recipe"] = 4;
-    CheckInvalid([&] { SnapshotFromJson(unknown_dish); }, "Reject ids beyond the four supported dishes");
+    unknown_dish["orders"][0]["recipe"] = 99;
+    CheckInvalid([&] { SnapshotFromJson(unknown_dish); }, "Reject ids beyond the eight supported dishes");
     Json duplicated_players = baseline;
     duplicated_players["players"][0]["id"] = 1;
     CheckInvalid([&] { SnapshotFromJson(duplicated_players); },
@@ -529,27 +544,27 @@ void TestProtocolAndRoomConcurrency() {
     reversed_timer["orders"][0]["remaining"] = 500.0F;
     CheckInvalid([&] { SnapshotFromJson(reversed_timer); },
                  "Snapshot must reject an order whose remaining time exceeds its initial time");
-    Json negative_score = baseline;
-    negative_score["score"] = -1;
-    CheckInvalid([&] { SnapshotFromJson(negative_score); },
-                 "Snapshot must reject a negative score");
+    Json negative_revenue = baseline;
+    negative_revenue["revenue"] = -1;
+    CheckInvalid([&] { SnapshotFromJson(negative_revenue); },
+                 "Snapshot must reject a negative revenue");
     Json zero_order_id = baseline;
     zero_order_id["orders"][0]["id"] = 0;
     CheckInvalid([&] { SnapshotFromJson(zero_order_id); },
                  "Snapshot must reject a zero order id");
     Json duplicate_order_ids = baseline;
-    duplicate_order_ids["orders"][0]["id"] = 77;
-    duplicate_order_ids["orders"][1]["id"] = 77;
+    duplicate_order_ids["orders"][0]["id"] = 1;
+    duplicate_order_ids["orders"][1]["id"] = 1;
     CheckInvalid([&] { SnapshotFromJson(duplicate_order_ids); },
                  "Snapshot must reject duplicate order ids");
     Json forged_target = baseline;
     forged_target["target"] = 1;
     CheckInvalid([&] { SnapshotFromJson(forged_target); },
-                 "Snapshot must reject a tampered target score");
-    Json won_without_score = baseline;
-    won_without_score["won"] = true;
-    CheckInvalid([&] { SnapshotFromJson(won_without_score); },
-                 "Snapshot must reject a won flag that contradicts the score");
+                 "Snapshot must reject a tampered target revenue");
+    Json won_without_revenue = baseline;
+    won_without_revenue["won"] = true;
+    CheckInvalid([&] { SnapshotFromJson(won_without_revenue); },
+                 "Snapshot must reject a won flag that contradicts the revenue");
     Json overlong_remaining = baseline;
     overlong_remaining["remaining"] = 999.0F;
     CheckInvalid([&] { SnapshotFromJson(overlong_remaining); },
@@ -662,7 +677,7 @@ void TestChefMovement() {
     MoveTo(session, {550, 450});
     session.SetDirection(0, 0, 1, true);
     Advance(session, .4f);
-    Check(chef.facing == Facing::Up && chef.position.y <= 459.f, "Sprint cannot cross a counter");
+    Check(chef.facing == Facing::Up && chef.position.y <= 470.f, "Sprint cannot cross a counter");
 }
 
 void TestHandoffAndPlating() {
@@ -679,6 +694,7 @@ void TestHandoffAndPlating() {
     };
     const auto& host = session.players()[0].held_item;
     const auto& guest = session.players()[1].held_item;
+    Use(session, 19, 1);
     Check(use(0, 1).accepted && use(0, 15).accepted && !host, "Host stages raw pork");
     Check(use(1, 4).accepted && use(1, 15).accepted && guest && guest->kind == ItemKind::Food &&
           guest->ingredient == Ingredient::PorkChop, "Guest swaps empty plate for host ingredient");
@@ -695,8 +711,8 @@ void TestHandoffAndPlating() {
           "Occupied board must leave the second ingredient in hand");
     Check(use(0, 13).accepted && !host, "Occupied board has a nearby buffer");
     Advance(session, kCutSeconds);
-    Check(use(1, 5).accepted && guest && guest->chopped, "Chopped item retains state");
-    Check(!use(1, 1).accepted && guest && guest->chopped, "Do not return cut food to the raw supply");
+    Check(use(1, 5).accepted && guest && guest->ingredient == Ingredient::Tenderized, "Chopped item retains state");
+    Check(!use(1, 1).accepted && guest && guest->ingredient == Ingredient::Tenderized, "Do not return cut food to the raw supply");
     Check(use(1, 6).accepted && !guest, "Put pork on the stove");
     Check(use(0, 17).accepted && use(0, 16).accepted && !host, "Stage a clean plate near stoves");
     Check(use(0, 16).accepted && host && host->foods.empty(), "Retrieve clean plate");
@@ -708,23 +724,164 @@ void TestHandoffAndPlating() {
     Check(!use(0, 17).accepted && host && host->foods.size() == 1, "A loaded plate cannot be returned");
     Check(use(0, 16).accepted && use(1, 16).accepted && guest &&
           RecipeBook::Matches(*guest, RecipeId::BraisedChop), "Plated dish survives handoff");
-    Check(use(1, 9).accepted && !guest && session.score() == 100, "Teammate can serve exactly once");
+    Check(use(1, 9).accepted && !guest && session.revenue() == 12, "Teammate can serve exactly once");
 }
 
-// 不交付任何菜品，等待两轮超时后，补单应已越过原始序列的结尾。
-void TestOrderSequenceCycles() {
-    const KitchenLevel level = BuildLevel(LevelId::SunnyKitchen);
-    GameSession session(LevelId::SunnyKitchen, 1);
-    session.StartGame(0);
-    const size_t capacity = static_cast<size_t>(level.max_orders);
-    for (int round = 0; round < 2; ++round) {
-        Advance(session, level.order_seconds + 1.0F);
-        Check(session.orders().size() == capacity, "Expired orders must be replenished from cycled sequence");
+void TestProcessEdges() {
+    using I = Ingredient;
+    using R = RecipeId;
+    for (const auto& rule : Processes()) {
+        Check(FindProcess(rule.station,rule.first,rule.second) == &rule, "Unique process");
+        if (rule.second != I::None) {
+            Check(FindProcess(rule.station,rule.second,rule.first) == &rule, "Both ingredient orders");
+        }
+        Station probe;
+        probe.type = rule.station;
+        probe.item = Item::Food(rule.first);
+        probe.second = rule.second;
+        Check(probe.IsProcessing() && ValidBatch(probe), "Starting batch must be valid");
+        probe.elapsed = rule.seconds;
+        Check(!ValidBatch(probe), "A completed process cannot retain its raw inputs");
+        probe.item = Item::Food(rule.output);
+        probe.second = I::None;
+        probe.portions = rule.portions;
+        Check(!probe.IsProcessing() && ValidBatch(probe), "Ready output is stable");
+        probe.elapsed += rule.grace + .01f;
+        Check(!ValidBatch(probe), "Reject overdue or unbounded warm batches");
     }
-    const uint64_t newest = session.orders().back().id;
-    Check(newest > level.order_sequence.size(),
-          "Order sequence must cycle so a long level never runs out of orders");
-    Check(session.phase() == Phase::Playing, "Order expiry must not end the level early");
+    Item plate = Item::Plate();
+    plate.foods = {Item::Food(I::RicePortion),Item::Food(I::Blanched)};
+    Check(RecipeBook::Fits(plate,R::AlumniCombo) && !RecipeBook::Matches(plate,R::AlumniCombo),
+          "Partial plate is not deliverable");
+    plate.foods.push_back(Item::Food(I::RicePortion));
+    Check(!RecipeBook::Fits(plate,R::AlumniCombo), "Rice cannot replace pork");
+    GameSession s(LevelId::IslandKitchen);
+    s.StartGame(0);
+    Use(s,37);
+    ProcessAt(s,26,1.5f);
+    Use(s,26);
+    Use(s,36);
+    ProcessAt(s,26,2);
+    Check(PlayerState(s).held_item->ingredient == I::MeatMix, "Can mix meat after beating the egg");
+    Use(s,12);
+    Use(s,3); ProcessAt(s,5,2.5f); Use(s,14);
+    s.Tick(11);
+    Use(s,14);
+    Check(PlayerState(s).held_item->IsBurnt(), "Uncollected noodles spoil after grace");
+    Use(s,7); Use(s,34); ProcessAt(s,11,2.5f); Use(s,39);
+    s.Tick(9); Use(s,39);
+    Check(PlayerState(s).held_item->IsBurnt(), "Fryer burns on time");
+}
+
+void TestOrderSequenceCycles() {
+    GameSession session(LevelId::SunnyKitchen);
+    session.StartGame(0);
+    Advance(session, 5);
+    Check(session.orders().empty() && session.next_customer() == 1, "Manually accept the first customer");
+    Use(session, 1);
+    Check(!Visit(session, 19).accepted && session.next_customer() == 1, "Hands must be free");
+    Use(session, 1);
+    for (int i = 0; i < 3; ++i) Use(session, 19);
+    Advance(session, 96);
+    Check(session.orders().empty() && !session.revenue(), "Expired tickets leave without paying");
+    for (int i = 0; i < 3; ++i) Use(session, 19);
+    Advance(session, 61);
+    Check(session.orders().size() == 1, "Orders expire at recipe-specific times");
+    Use(session, 19);
+    Check(session.orders().back().id == 7 && session.orders().back().recipe == RecipeId::BraisedChop,
+          "Customer sequence repeats with a unique ID");
+}
+
+void TestBakery() {
+    GameSession s(LevelId::SunnyKitchen);
+    s.StartGame(0);
+    Use(s, 19);
+    Use(s, 19);
+    Use(s, 19);
+    Advance(s, 96);
+    Use(s, 19); Use(s, 19);
+    Use(s, 20);
+    Check(!Visit(s, 5).accepted && !Visit(s, 22).accepted && !Visit(s, 6).accepted,
+          "Tea cannot be cut, baked or fried");
+    Use(s, 21);
+    Check(!Visit(s, 21).accepted, "Wait until brewed");
+    Advance(s, 10.1f);
+    Use(s, 21);
+    Check(RecipeBook::Matches(*PlayerState(s).held_item, RecipeId::MilkTea),
+          "The drink machine stops automatically");
+    Use(s, 9);
+    Check(s.revenue() == 6, "Tea needs no plate");
+    Use(s, 19);
+    Use(s, 3);
+    Check(!Visit(s, 21).accepted, "Dough cannot be brewed");
+    Use(s, 22);
+    Advance(s, 2);
+    s.SetPaused(0, true);
+    Advance(s, 6);
+    s.SetPaused(0, false);
+    Check(!Visit(s, 22).accepted, "Pause freezes the oven");
+    Advance(s, 3.1f);
+    Use(s, 22);
+    Check(PlayerState(s).held_item->ingredient == Ingredient::Bread &&
+          !Visit(s, 9).accepted, "Unplated bread cannot be sold as noodles");
+    Use(s, 8);
+    Use(s, 4);
+    Use(s, 8);
+    Check(!RecipeBook::Matches(*PlayerState(s).held_item, RecipeId::OilNoodles), "Bread differs from noodles");
+    Use(s, 9);
+    Check(s.revenue() == 13, "Bread and tea revenue");
+    Use(s, 3);
+    Use(s, 5);
+    Advance(s, 2.6f);
+    Use(s, 5);
+    Check(!Visit(s, 22).accepted, "Cut dough cannot be baked");
+    Use(s, 7);
+    Use(s, 3);
+    Use(s, 22);
+    Advance(s, 10.1f);
+    Use(s, 22);
+    Check(PlayerState(s).held_item->IsBurnt() && !Visit(s, 9).accepted, "Overbaked food burns");
+
+    GameSession j(LevelId::IslandKitchen, 2);
+    j.SetConnected(1, true);
+    j.SetReady(0, true);
+    j.SetReady(1, true);
+    j.StartGame(0);
+    for (int i = 0; i < 4; ++i) Use(j, 19, i % 2);
+    Advance(j, 96);
+    for (int i = 0; i < 4; ++i) Use(j, 19, i % 2);
+    Check(j.orders()[2].recipe == RecipeId::TeaSet && j.orders().back().recipe == RecipeId::ChopBun,
+          "Jiading adds two bakery recipes");
+    Use(j, 20, 1);
+    Use(j, 32, 1);
+    Use(j, 3);
+    Use(j, 29);
+    Advance(j, 5.1f);
+    Use(j, 29);
+    Use(j, 30);
+    Use(j, 17);
+    Use(j, 30);
+    Use(j, 30);
+    Use(j, 32, 1);
+    Use(j, 30, 1);
+    auto snap = SnapshotFromJson(SnapshotToJson(j, 321));
+    Check(snap.next_customer == 9 && RecipeBook::Matches(*snap.players[1].held_item, RecipeId::TeaSet),
+          "Shared ticket and tea set survive network serialization");
+    Use(j, 9, 1);
+    Check(j.revenue() == 12, "Guest can serve afternoon tea");
+    Cook(j, 1);
+    Use(j, 8);
+    Use(j, 4);
+    Use(j, 8);
+    Use(j, 8);
+    Use(j, 3);
+    Use(j, 22);
+    Advance(j, kBakeSeconds + .1f);
+    Use(j, 22);
+    Use(j, 8);
+    Use(j, 9);
+    Check(j.revenue() == 28 && j.orders()[1].recipe == RecipeId::Toast,
+          "Chop bun is distinct from a pork chop");
 }
 
 // 本机回环仍使用真实 TCP。用临时端口隔离并行执行的测试，避免依赖外部设备或固定端口。
@@ -802,6 +959,25 @@ void TestLanTransport() {
         }
     }
     Check(saw_sprint, "TCP snapshot must report actual guest facing and sprint cost");
+    // 房主从四平路出生点向左走到柜台，重复发送同一条命令不会移动两位顾客。
+    Check(room.Apply(0, {"move", 3, -1, -.26f}).accepted, "Host approaches the queue");
+    for (int i = 0; i < 38; ++i) room.Tick(kFixedStep);
+    room.Apply(0, {"move", 4, 0, 0});
+    Check(room.Apply(0, {"interact", 5}).accepted && room.Apply(0, {"interact", 5}).accepted &&
+          room.Snapshot().next_customer == 2, "Retransmit cannot accept two tickets");
+    bool saw_ticket = false;
+    for (int i = 0; i < 100 && !saw_ticket; ++i) {
+        host.BroadcastSnapshots();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        std::lock_guard<std::mutex> lock(messages_mutex);
+        for (const auto& value : messages) {
+            if (value.value("type", "") != "snapshot") continue;
+            auto state = SnapshotFromJson(value.at("snapshot"));
+            if (state.next_customer == 2 && state.orders.size() == 1 &&
+                state.orders.front().recipe == RecipeId::BraisedChop) saw_ticket = true;
+        }
+    }
+    Check(saw_ticket, "The other chef receives the accepted ticket via TCP");
     client.Stop();
     // 等待房主实际观察到离线再发起重连，避免被误判为同时登录两个客户端。
     bool host_saw_disconnect = false;
@@ -832,13 +1008,15 @@ int main() {
     const std::vector<std::pair<std::string, std::function<void()>>> tests{
         {"Station targeting and snapshot agreement", TestStationTargeting},
         {"Routes to every station on both maps", TestRoutesToStations},
-        {"Island combination and order priority", TestIslandCombinationAndOrderPriority},
+        {"Island combination and incorrect delivery", TestIslandCombination},
         {"Recipes and complete delivery", TestRecipesAndDelivery},
         {"Campus missions, one-time bonuses and reset", TestCampusMissions},
         {"Hands, processing, pause, burn and finish", TestHandsProcessingBurnAndRestart},
         {"Collisions and invalid input", TestCollisionsAndInvalidInput},
         {"Four facings, sprint, recovery and collision", TestChefMovement},
         {"Two-chef handoff, exchange, returns and direct plating", TestHandoffAndPlating},
+        {"Bakery, drinks and two-chef Jiading meals", TestBakery},
+        {"Process rules, partial plates and overcooking", TestProcessEdges},
         {"Order sequence cycling", TestOrderSequenceCycles},
         {"Protocol and concurrency", TestProtocolAndRoomConcurrency},
         {"Loopback LAN and reconnect", TestLanTransport},
@@ -846,7 +1024,7 @@ int main() {
     try {
         for (const auto& [name, test] : tests) {
             test();
-            std::cout << "[PASS] " << name << '\n';
+            std::cout << "[PASS] " << name << std::endl;
         }
         std::cout << assertions << " assertions passed\n";
         return 0;

@@ -16,19 +16,34 @@ Station MakeStation(int id, StationType type, float x, float y) {
     return station;
 }
 
-// 110 × 88 的连续台面，台后到外墙不足一个角色宽，避免误入窄缝。
+// 90 × 72 台面。上排面坯紧邻烤箱，下排饮品与餐盘相邻，左侧为顾客窗口。
 void AddSharedSources(std::vector<Station>* stations) {
-    stations->push_back(MakeStation(1, StationType::PorkChopSource, 110, 521));
-    stations->push_back(MakeStation(2, StationType::GreensSource, 220, 521));
-    stations->push_back(MakeStation(3, StationType::DoughSource, 330, 521));
-    stations->push_back(MakeStation(4, StationType::PlateSource, 270, 59));
-    stations->push_back(MakeStation(5, StationType::CuttingBoard, 550, 521));
-    stations->push_back(MakeStation(6, StationType::Stove, 770, 521));
-    stations->push_back(MakeStation(7, StationType::Trash, 1040, 59));
-    stations->push_back(MakeStation(8, StationType::Assembly, 490, 59));
-    stations->push_back(MakeStation(12, StationType::Staging, 380, 59));
-    stations->push_back(MakeStation(13, StationType::Staging, 660, 521));
-    stations->push_back(MakeStation(14, StationType::Stove, 880, 521));
+    using T = StationType;
+    *stations = {
+        MakeStation(1, T::PorkChopSource, 100, 524),
+        MakeStation(2, T::GreensSource, 190, 524),
+        MakeStation(3, T::DoughSource, 280, 524),
+        MakeStation(22, T::Oven, 370, 524),
+        MakeStation(23, T::Staging, 460, 524),
+        MakeStation(5, T::CuttingBoard, 550, 524),
+        MakeStation(13, T::Staging, 640, 524),
+        MakeStation(14, T::Soup, 730, 524),
+        MakeStation(6, T::Stove, 820, 524),
+        MakeStation(17, T::PlateSource, 910, 524),
+        MakeStation(24, T::Wok, 1000, 524),
+        MakeStation(19, T::Customer, 45, 345),
+        MakeStation(25, T::Staging, 45, 273),
+        MakeStation(9, T::Serving, 45, 201),
+        MakeStation(4, T::PlateSource, 270, 60),
+        MakeStation(12, T::Staging, 360, 60),
+        MakeStation(8, T::Assembly, 450, 60),
+        MakeStation(26, T::Mixer, 540, 60),
+        MakeStation(20, T::TeaSource, 630, 60),
+        MakeStation(21, T::Brewer, 720, 60),
+        MakeStation(27, T::Assembly, 810, 60),
+        MakeStation(33, T::Seasoning, 900, 60),
+        MakeStation(7, T::Trash, 1040, 60),
+    };
 }
 
 // 沿两个轴分别求到矩形的距离。投影落在矩形内的那一轴距离为零。
@@ -39,12 +54,6 @@ float EdgeDistanceSquared(const Vec2& position, const Station& station) {
 }
 
 }  // namespace
-
-bool Station::IsProcessing() const {
-    if (!item || item->kind != ItemKind::Food) return false;
-    return (type == StationType::CuttingBoard && !item->chopped) ||
-           (type == StationType::Stove && item->heat == HeatState::Raw);
-}
 
 bool IsWalkable(const KitchenLevel& level, const Vec2& position, float clearance) {
     const float radius = kPlayerRadius + clearance;
@@ -173,7 +182,7 @@ Item Item::Plate() {
 
 bool Item::IsBurnt() const {
     if (kind == ItemKind::Food) {
-        return heat == HeatState::Burnt;
+        return ingredient == Ingredient::Burnt;
     }
     // 食材查询自己的火候，餐盘将查询委托给所含食材，空盘自然返回 false。
     return std::any_of(foods.begin(), foods.end(), [](const Item& food) {
@@ -185,45 +194,61 @@ KitchenLevel BuildLevel(LevelId id) {
     KitchenLevel level;
     level.id = id;
     AddSharedSources(&level.stations);
-    // 三处花箱收住两端窄缝，和玩家、寻路、绘制共用边界。
-    level.walls = {{{27.5f, 521}, {27.5f, 44}}, {{1065, 521}, {55, 44}}, {{55, 59}, {55, 44}}};
+    level.walls = {{{27.5f, 524}, {27.5f, 36}}, {{1082.5f, 524}, {37.5f, 36}}};
+    using T = StationType;
+    using R = RecipeId;
     if (id == LevelId::SunnyKitchen) {
-        // 四平路校区 · 开放动线，三张订单，单个中央长台。
         level.name = "学苑食堂";
-        level.target_score = 400;
-        level.mission_recipe = RecipeId::AlumniCombo;
+        level.target_revenue = 40;
+        level.mission_recipe = R::AlumniCombo;
         level.mission_name = "校友返校";
         level.mission_note = "走过国立柱，还想吃大排配青菜。";
-        level.order_sequence = {RecipeId::BraisedChop, RecipeId::OilNoodles,
-                                RecipeId::AlumniCombo, RecipeId::NanchangNoodles};
-        // 两侧备料格可跨岛交接，中间直接装盘。
-        level.stations.push_back(MakeStation(9, StationType::Serving, 820, 59));
-        level.stations.push_back(MakeStation(10, StationType::Assembly, 560, 290));
-        level.stations.push_back(MakeStation(15, StationType::Staging, 450, 290));
-        level.stations.push_back(MakeStation(16, StationType::Staging, 670, 290));
-        level.stations.push_back(MakeStation(17, StationType::PlateSource, 710, 59));
+        level.order_sequence = {R::BraisedChop, R::TomatoEgg, R::AlumniCombo, R::OilNoodles,
+                                R::MilkTea, R::Toast};
+        level.stations.insert(level.stations.end(), {
+            MakeStation(34, T::TomatoSource, 90, 60),
+            MakeStation(35, T::EggSource, 180, 60),
+            MakeStation(36, T::RiceSource, 1075, 398),
+            MakeStation(37, T::RiceCooker, 1075, 326),
+            MakeStation(11, T::CuttingBoard, 1075, 254),
+            MakeStation(38, T::Staging, 1075, 182),
+            MakeStation(15, T::Staging, 380, 290),
+            MakeStation(10, T::Assembly, 470, 290),
+            MakeStation(16, T::Staging, 560, 290),
+            MakeStation(28, T::Assembly, 650, 290),
+            MakeStation(29, T::Staging, 740, 290),
+        });
         level.spawn_points = {{390, 420}, {390, 160}};
     } else if (id == LevelId::IslandKitchen) {
-        // 嘉定校区 · 双岛分流，双切配台，首批四单含两份校友套餐。
         level.name = "秋谷苑";
-        level.target_score = 500;
+        level.target_revenue = 55;
         level.duration_seconds = 210.0F;
-        level.order_seconds = 65.0F;
         level.max_orders = 4;
-        level.mission_recipe = RecipeId::NanchangNoodles;
+        level.mission_recipe = R::NanchangNoodles;
         level.mission_name = "图书馆夜读";
         level.mission_note = "刚从嘉图出来，来碗南昌炒面！";
-        level.order_sequence = {RecipeId::AlumniCombo, RecipeId::NanchangNoodles,
-                                RecipeId::BraisedChop, RecipeId::AlumniCombo, RecipeId::OilNoodles};
-        // 嘉定两列岛台间留 130 单位通道，南侧副切配台可独立开工。
-        level.stations.push_back(MakeStation(9, StationType::Serving, 1010, 360));
-        level.stations.push_back(MakeStation(10, StationType::Assembly, 730, 246));
-        level.stations.push_back(MakeStation(11, StationType::CuttingBoard, 710, 59));
-        level.stations.push_back(MakeStation(15, StationType::Staging, 490, 334));
-        level.stations.push_back(MakeStation(16, StationType::Staging, 490, 246));
-        level.stations.push_back(MakeStation(17, StationType::Staging, 730, 334));
-        level.stations.push_back(MakeStation(18, StationType::PlateSource, 820, 59));
-        level.spawn_points = {{155, 300}, {310, 300}};
+        level.order_sequence = {R::SeaweedWing, R::SweetRibs, R::NanchangNoodles, R::SoyEgg,
+                                R::MilkTea, R::Toast, R::TeaSet, R::ChopBun};
+        // 双岛分别提供烘焙和切配，靠走道的每一侧都有能交接的格子。
+        level.stations.insert(level.stations.end(), {
+            MakeStation(11, T::CuttingBoard, 355, 326),
+            MakeStation(15, T::Staging, 445, 326),
+            MakeStation(16, T::Staging, 355, 254),
+            MakeStation(10, T::Assembly, 445, 254),
+            MakeStation(28, T::Staging, 675, 326),
+            MakeStation(29, T::Oven, 765, 326),
+            MakeStation(30, T::Assembly, 675, 254),
+            MakeStation(31, T::Staging, 765, 254),
+            MakeStation(32, T::Brewer, 1075, 420),
+            MakeStation(34, T::WingSource, 90, 60),
+            MakeStation(35, T::RibSource, 180, 60),
+            MakeStation(36, T::MinceSource, 1075, 348),
+            MakeStation(37, T::EggSource, 1075, 276),
+            MakeStation(38, T::Steamer, 1075, 204),
+            MakeStation(39, T::Fryer, 265, 326),
+            MakeStation(40, T::Glaze, 265, 254),
+        });
+        level.spawn_points = {{235, 414}, {880, 163}};
     } else {
         throw std::invalid_argument("Unknown kitchen level");
     }
@@ -231,12 +256,15 @@ KitchenLevel BuildLevel(LevelId id) {
 }
 
 std::string IngredientName(const Ingredient& ingredient) {
-    switch (ingredient) {
-        case Ingredient::PorkChop: return "大排";
-        case Ingredient::Greens: return "青菜";
-        case Ingredient::Dough: return "面坯";
-    }
-    return "未知食材";
+    static constexpr const char* names[] = {
+        "大排", "青菜", "面坯", "茶底", "番茄", "鸡蛋", "大米", "鸡翅", "小排", "肉糜",
+        "拍松大排", "切好青菜", "切面", "番茄块", "改刀鸡翅", "小排段", "蛋液",
+        "肉饼蛋液", "熟面", "烫青菜", "炸鸡翅", "酥炸小排", "蒸好肉饼蛋",
+        "熟大排", "油泼面", "番茄炒蛋", "南昌炒面", "米饭", "海苔鸡翅",
+        "糖醋小排", "肉饼蒸蛋", "奶茶", "烤面包", "焦物"
+    };
+    static_assert(sizeof(names) / sizeof(*names) == size_t(Ingredient::None));
+    return size_t(ingredient) < size_t(Ingredient::None) ? names[size_t(ingredient)] : "无";
 }
 
 std::string StationName(StationType type) {
@@ -251,17 +279,26 @@ std::string StationName(StationType type) {
         case StationType::Serving: return "出餐口";
         case StationType::Trash: return "回收桶";
         case StationType::Staging: return "备料台";
+        case StationType::Customer: return "接单口";
+        case StationType::TeaSource: return "茶底箱";
+        case StationType::Brewer: return "饮料机";
+        case StationType::Oven: return "烤箱";
+        case StationType::TomatoSource: return "番茄箱";
+        case StationType::EggSource: return "鸡蛋箱";
+        case StationType::RiceSource: return "大米箱";
+        case StationType::WingSource: return "鸡翅箱";
+        case StationType::RibSource: return "小排箱";
+        case StationType::MinceSource: return "肉糜箱";
+        case StationType::Mixer: return "调理台";
+        case StationType::Soup: return "汤锅";
+        case StationType::Wok: return "炒锅";
+        case StationType::RiceCooker: return "电饭煲";
+        case StationType::Fryer: return "油炸锅";
+        case StationType::Glaze: return "糖醋锅";
+        case StationType::Steamer: return "蒸笼";
+        case StationType::Seasoning: return "调味台";
     }
     return "工位";
-}
-
-std::string HeatName(const HeatState& heat) {
-    switch (heat) {
-        case HeatState::Raw: return "生";
-        case HeatState::Cooked: return "熟";
-        case HeatState::Burnt: return "焦";
-    }
-    return "未知";
 }
 
 }  // namespace kitchen

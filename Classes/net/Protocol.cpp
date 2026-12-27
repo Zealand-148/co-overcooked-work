@@ -117,8 +117,6 @@ Json ItemToJson(const Item& item) {
     }
     return {{"kind", item.kind == ItemKind::Plate ? "plate" : "food"},
             {"ingredient", static_cast<int>(item.ingredient)},
-            {"chopped", item.chopped},
-            {"heat", static_cast<int>(item.heat)},
             {"foods", std::move(foods)}};
 }
 
@@ -142,19 +140,13 @@ Item ItemFromJson(const Json& value) {
         item = Item::Food(Ingredient::PorkChop);
         const int ingredient = Checked<int>(value, "ingredient");
         if (ingredient < static_cast<int>(Ingredient::PorkChop) ||
-            ingredient > static_cast<int>(Ingredient::Dough)) {
+            ingredient >= static_cast<int>(Ingredient::None)) {
             throw std::invalid_argument("Invalid ingredient");
         }
         item.ingredient = static_cast<Ingredient>(ingredient);
     } else {
         throw std::invalid_argument("Invalid item kind");
     }
-    item.chopped = Checked<bool>(value, "chopped");
-    const int heat = Checked<int>(value, "heat");
-    if (heat < 0 || heat > 2) {
-        throw std::invalid_argument("Invalid heat state");
-    }
-    item.heat = static_cast<HeatState>(heat);
     if (item.kind == ItemKind::Plate &&
         std::any_of(item.foods.begin(), item.foods.end(),
                     [](const Item& food) { return food.kind != ItemKind::Food; })) {
@@ -168,9 +160,9 @@ Json SnapshotToJson(const GameSession& session, uint64_t elapsed_ticks) {
     Json snapshot = {
         {"revision", session.revision()}, {"level", static_cast<int>(session.level().id)},
         {"phase", static_cast<int>(session.phase())}, {"remaining", session.remaining_seconds()},
-        {"score", session.score()}, {"target", session.level().target_score},
+        {"revenue", session.revenue()}, {"target", session.level().target_revenue},
         {"won", session.won()}, {"mission_completed", session.mission_completed()},
-        {"ticks", elapsed_ticks},
+        {"ticks", elapsed_ticks}, {"next_customer", session.next_customer()},
         {"players", Json::array()}, {"stations", Json::array()}, {"orders", Json::array()},
         {"events", session.event_log()}};
     for (const Player& player : session.players()) {
@@ -187,6 +179,7 @@ Json SnapshotToJson(const GameSession& session, uint64_t elapsed_ticks) {
         Json value = {{"id", station.id}, {"type", static_cast<int>(station.type)},
                       {"x", station.center.x}, {"y", station.center.y},
                       {"hx", station.half_size.x}, {"hy", station.half_size.y},
+                      {"second", static_cast<int>(station.second)}, {"portions", station.portions},
                       {"elapsed", station.elapsed}, {"item", nullptr}};
         if (station.item.has_value()) {
             value["item"] = ItemToJson(*station.item);
@@ -218,29 +211,32 @@ GameSnapshot SnapshotFromJson(const Json& value) {
     }
     snapshot.phase = static_cast<Phase>(phase);
     snapshot.remaining_seconds = FiniteFloat(value, "remaining", 0.0F, 900.0F);
-    snapshot.score = Checked<int>(value, "score");
-    snapshot.target_score = Checked<int>(value, "target");
-    if (snapshot.score < 0 || snapshot.target_score < 0) {
-        throw std::invalid_argument("Negative score");
+    snapshot.next_customer = Checked<uint64_t>(value, "next_customer");
+    if (!snapshot.next_customer || (snapshot.phase == Phase::Lobby && snapshot.next_customer != 1))
+        throw std::invalid_argument("Invalid waiting customer");
+    snapshot.revenue = Checked<int>(value, "revenue");
+    snapshot.target_revenue = Checked<int>(value, "target");
+    if (snapshot.revenue < 0 || snapshot.target_revenue < 0) {
+        throw std::invalid_argument("Negative revenue");
     }
     snapshot.won = Checked<bool>(value, "won");
     snapshot.mission_completed = Checked<bool>(value, "mission_completed");
     const KitchenLevel& definition = BuildLevel(snapshot.level_id);
-    // 得分、时长和达标结果在界面中相互关联，用本地关卡定义交叉检查。
-    if (snapshot.target_score != definition.target_score) {
+    // 营业额、时长和达标结果在界面中相互关联，用本地关卡定义交叉检查。
+    if (snapshot.target_revenue != definition.target_revenue) {
         throw std::invalid_argument("Snapshot target does not match the level definition");
     }
     if (snapshot.remaining_seconds > definition.duration_seconds) {
         throw std::invalid_argument("Snapshot remaining time exceeds the level duration");
     }
-    if (snapshot.won != (snapshot.score >= snapshot.target_score)) {
-        throw std::invalid_argument("Snapshot won flag contradicts the score");
+    if (snapshot.won != (snapshot.revenue >= snapshot.target_revenue)) {
+        throw std::invalid_argument("Snapshot won flag contradicts the revenue");
     }
     // 完成任务意味着至少成功交过一次指定菜品并拿到奖励，回到大厅后该标记必须清零。
     if (snapshot.mission_completed &&
         (snapshot.phase == Phase::Lobby ||
-         snapshot.score < RecipeBook::Get(definition.mission_recipe).points + kMissionBonus)) {
-        throw std::invalid_argument("Mission completion contradicts the score or phase");
+         snapshot.revenue < RecipeBook::Get(definition.mission_recipe).price + kMissionBonus)) {
+        throw std::invalid_argument("Mission completion contradicts the revenue or phase");
     }
     const Json& players = value.at("players");
     if (!players.is_array() || players.size() < 1 || players.size() > 2) {
@@ -286,10 +282,13 @@ GameSnapshot SnapshotFromJson(const Json& value) {
             FiniteFloat(entry, "hy", 0.0F, 2000.0F) != station.half_size.y) {
             throw std::invalid_argument("Station layout mismatch");
         }
-        station.elapsed = FiniteFloat(entry, "elapsed", 0.0F, kBurnSeconds + 1.0F);
+        station.second = static_cast<Ingredient>(Checked<int>(entry, "second"));
+        station.portions = Checked<int>(entry, "portions");
+        station.elapsed = FiniteFloat(entry, "elapsed", 0.0F, 60.f);
         if (!entry.at("item").is_null()) {
             station.item = ItemFromJson(entry.at("item"));
         }
+        if (!ValidBatch(station)) throw std::invalid_argument("Invalid station batch");
         snapshot.stations.push_back(std::move(station));
     }
     const Json& orders = value.at("orders");
@@ -300,20 +299,20 @@ GameSnapshot SnapshotFromJson(const Json& value) {
     std::set<uint64_t> seen_order_ids;
     for (const Json& entry : orders) {
         const uint64_t order_id = Checked<uint64_t>(entry, "id");
-        if (order_id == 0 || !seen_order_ids.insert(order_id).second) {
+        if (order_id == 0 || order_id >= snapshot.next_customer || !seen_order_ids.insert(order_id).second) {
             throw std::invalid_argument("Invalid or duplicate order id");
         }
         snapshot.orders.push_back(
             {order_id, static_cast<RecipeId>(Checked<int>(entry, "recipe")),
              FiniteFloat(entry, "remaining", 0.0F, 900.0F),
              FiniteFloat(entry, "initial", 1.0F, 900.0F)});
-        if (snapshot.orders.back().recipe < RecipeId::BraisedChop ||
-            snapshot.orders.back().recipe > RecipeId::NanchangNoodles) {
-            throw std::invalid_argument("Invalid recipe");
-        }
-        if (snapshot.orders.back().remaining_seconds > snapshot.orders.back().initial_seconds) {
-            throw std::invalid_argument("Order remaining time exceeds its initial time");
-        }
+        const auto& order = snapshot.orders.back();
+        if (order.recipe != definition.Request(order_id))
+            throw std::invalid_argument("Dish does not match the customer");
+        const float budget = RecipeBook::Get(order.recipe).seconds;
+        if (order.initial_seconds != budget || order.remaining_seconds <= 0 ||
+            order.remaining_seconds > order.initial_seconds)
+            throw std::invalid_argument("Invalid customer deadline");
     }
     if (!value.at("events").is_array() || value.at("events").size() > kMaxLogEntries) {
         throw std::invalid_argument("Invalid event log");

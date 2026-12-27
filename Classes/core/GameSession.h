@@ -39,9 +39,10 @@ public:
     // 引用只在会话有效且未修改相应数据时使用，跨线程展示时应读取房间快照。
     const KitchenLevel& level() const { return level_; }
     Phase phase() const { return phase_; }
-    int score() const { return score_; }
+    uint64_t next_customer() const { return next_order_id_; }
+    int revenue() const { return revenue_; }
     bool mission_completed() const { return mission_completed_; }
-    bool won() const { return score_ >= level_.target_score; }
+    bool won() const { return revenue_ >= level_.target_revenue; }
     uint64_t revision() const { return revision_; }
     float remaining_seconds() const { return remaining_seconds_; }
     const std::vector<Player>& players() const { return players_; }
@@ -61,17 +62,16 @@ private:
     ActionResult HandleServing(Player& player);
     void AdvanceStation(Station& station, float delta_seconds);
     void AddEvent(std::string event);
-    void SpawnInitialOrders();
+    ActionResult TakeOrder(const Player& player);
 
     KitchenLevel level_;
     Phase phase_{Phase::Lobby};
     int player_count_{1};
-    int score_{0};
+    int revenue_{0};
     bool mission_completed_{false};
     uint64_t revision_{0};
     float remaining_seconds_{0.0F};
     // 菜谱下标可以循环，订单编号在同一局内必须唯一。
-    size_t next_recipe_index_{0};
     uint64_t next_order_id_{1};
     std::vector<Player> players_;
     std::vector<Station> stations_;

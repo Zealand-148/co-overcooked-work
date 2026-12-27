@@ -148,21 +148,25 @@ void GameAudio::PlayEvent(const std::string& event) {
         PlayAction(kPlate, 0.40F);
     } else if (has("取走装盘台上的物品") || has("物品已放到装盘台")) {
         PlayAction(kPlate, 0.34F);
-    } else if (has("已暂存") || has("已放回") || has("已归还") || has("交换物品")) {
+    } else if (has("开始调饮") || has("已暂存") || has("已放回") || has("已归还") || has("交换物品")) {
         PlayAction(kPlace, 0.32F);
-    } else if (has("从备料台取回")) {
+    } else if (has("从备料台取回") || has("接到订单")) {
         PlayAction(kPickup, 0.34F);
     } else if (has("取出一个空餐盘")) {
         PlayAction(kPlate, 0.32F);
-    } else if (has("取走加工好的食材") || has("取出")) {
+    } else if (has("取走") || has("取出")) {
         PlayAction(kPickup, 0.34F);
-    } else if (has("开始切配")) {
+    } else if (has("开始切菜") || has("开始切面") || has("开始切块") ||
+               has("开始拍松") || has("开始改刀") || has("开始剁段")) {
         PlayAction(kChop, 0.38F);
-    } else if (has("切配完成")) {
+    } else if (has("切菜完成") || has("切面完成") || has("切块完成") ||
+               has("拍松完成") || has("改刀完成") || has("剁段完成")) {
         PlayAction(kChopDone, 0.42F);
-    } else if (has("开始加热")) {
+    } else if (has("开始煎制") || has("开始烘焙") || has("开始炸") || has("开始合炒") || has("开始炒面")) {
         PlayAction(kSizzleStart, 0.36F);
-    } else if (has("加热完成")) {
+    } else if (has("已放入") || has("开始")) {
+        PlayAction(kPlace, 0.32F);
+    } else if (has("完成：")) {
         PlayAction(kCookDone, 0.42F);
     } else if (has("食物烧焦了")) {
         PlayOneShot(kBurn, 0.42F);
@@ -199,7 +203,8 @@ void GameAudio::PlaySnapshotDelta(const GameSnapshot* before, const GameSnapshot
 void GameAudio::UpdateLoops(const GameSnapshot& snapshot) {
     if (!audio_ok_) return;
     const bool chopping = HasProcessing(snapshot, StationType::CuttingBoard);
-    const bool sizzling = HasProcessing(snapshot, StationType::Stove);
+    const bool sizzling = HasProcessing(snapshot, StationType::Stove) ||
+        HasProcessing(snapshot, StationType::Wok) || HasProcessing(snapshot, StationType::Fryer);
 
     if (chopping && chop_loop_ == AudioEngine::INVALID_AUDIO_ID) {
         chop_loop_ = AudioEngine::play2d(kChopLoop, true, 0.28F);

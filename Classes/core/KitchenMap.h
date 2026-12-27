@@ -20,6 +20,5 @@ std::vector<Vec2> RouteToStation(const KitchenLevel& level, const Player& player
 // 展示名与枚举分离，修改中文文案不会改变线协议中的数值。
 std::string IngredientName(const Ingredient& ingredient);
 std::string StationName(StationType type);
-std::string HeatName(const HeatState& heat);
 
 }  // namespace kitchen

@@ -1,5 +1,7 @@
 #include "MainScene.h"
 
+#include <algorithm>
+
 #include "ui/KitchenScene.h"
 #include "core/Recipe.h"
 #include "ui/GameAudio.h"
@@ -46,11 +48,10 @@ void MainScene::BuildMenu() {
     }
     // 课程演示版的双人标记复用对局里的两名厨师。
     for (int seat : {1, 0}) {
-        auto* chef = Sprite::create("chefs.png", cocos2d::Rect(0, seat * 512.f, 256, 256));
-        SmoothIcon(chef);
+        auto* chef = Sprite::create("pixelchef.png", cocos2d::Rect(0, seat * 627.f, 313.5f, 313.5f));
         chef->setPosition({seat ? 137.f : 85.f, seat ? 640.f : 629.f});
         chef->setRotation(seat ? 9.f : -7.f);
-        chef->setScale((seat ? 101.f : 118.f) / 256.f);
+        chef->setScale((seat ? 101.f : 118.f) / 313.5f);
         ticket->addChild(chef);
     }
     Text(ticket, "灶台小队", 333, 654, 59, theme::Ink)->enableBold();
@@ -58,7 +59,7 @@ void MainScene::BuildMenu() {
     Text(ticket, "选择校区", 42, 523, 24, theme::Ink, TextHAlignment::LEFT)->enableBold();
     note_ = Text(ticket, "", 518, 522, 19, theme::Slate, TextHAlignment::RIGHT);
     const auto make_card = [this, ticket](LevelId id, int i, float y, const std::string& campus) {
-        // 关卡时长、目标与任务菜均来自同一份关卡配置，避免菜单与实际计分漂移。
+        // 关卡时长、目标与任务菜均来自同一份关卡配置，避免菜单与实际收款漂移。
         const KitchenLevel level = BuildLevel(id);
         const Recipe& dish = RecipeBook::Get(level.mission_recipe);
         auto* card = Button::Create("", {40, y}, {480, 110}, [this, id] { SelectLevel(id); });
@@ -67,9 +68,10 @@ void MainScene::BuildMenu() {
         Icon(card, RecipeIcon(dish.id), 55, 56, 87);
         Text(card, campus + "  ·  " + level.name, 110, 84, 24, Color::WHITE, TextHAlignment::LEFT)->enableBold();
         const std::string detail = std::to_string(static_cast<int>(level.duration_seconds)) + " 秒   /   " +
-            std::to_string(level.target_score) + " 分   /   " + std::to_string(level.max_orders) + " 单并行";
+            std::to_string(level.target_revenue) + " 元   /   " + std::to_string(level.max_orders) + " 单   /   " +
+            std::to_string(level.order_sequence.size()) + " 款";
         Text(card, detail, 110, 53, 18, theme::Mist, TextHAlignment::LEFT);
-        const auto task = level.mission_name + "    " + dish.name + "  +" + std::to_string(kMissionBonus);
+        const auto task = level.mission_name + "    " + dish.name + "  +" + std::to_string(kMissionBonus) + " 元";
         FitText(Text(card, task, 110, 24, 19, Color(255, 229, 160), TextHAlignment::LEFT), 350.f);
         markers_[i] = Text(card, "", 434, 81, 19, theme::Gold);
     };
@@ -82,7 +84,7 @@ void MainScene::BuildMenu() {
     const bool saved = !UserDefault::getInstance()->getStringForKey("lan_reconnect_token").empty();
     ticket->addChild(Button::Create(saved ? "加入房间 / 重连" : "加入房间",
         {40, 55}, {230, 57}, [this] { ShowJoinDialog(); }, theme::Ink));
-    ticket->addChild(Button::Create("玩法与菜谱", {290, 55}, {230, 57}, [this] { ShowHelp(); }, theme::Ink));
+    ticket->addChild(Button::Create("玩法与菜谱", {290, 55}, {230, 57}, [this] { ShowRecipeBook(this); }, theme::Ink));
     Text(ticket, "双人模式需连接同一局域网", 280, 23, 16, theme::Slate);
 }
 
@@ -150,41 +152,29 @@ void MainScene::ShowJoinDialog() {
         [dialog] { dialog->removeFromParent(); }, theme::Slate));
 }
 
-void MainScene::ShowHelp() {
+void ShowRecipeBook(Node* parent) {
     auto* help = Node::create();
-    addChild(help, 20);
+    parent->addChild(help, 20);
     AddModalShield(help);
     Ticket(help, 115, 37, 1050, 646);
-    Text(help, "第一单怎么做？", 640, 633, 38, theme::Blue);
-    const Art steps[]{Art::PorkChop, Art::Board, Art::Stove, Art::Assembly, Art::Bell};
-    const char* captions[]{"取大排", "切配 2.5 秒", "加热 4 秒", "合并餐盘", "交付红烧大排"};
-    for (int i = 0; i < 5; ++i) {
-        const float x = 240.f + i * 200;
-        Icon(help, steps[i], x, 555, 76);
-        Text(help, captions[i], x, 497, 22);
-        if (i < 4) Text(help, ">", x + 100, 553, 31, theme::Orange);
+    Text(help, "窗口接单  ·  今日菜单", 640, 639, 34, theme::Blue)->enableBold();
+    Text(help, "空手靠近左侧顾客，按 E 或空格接单。餐票上墙后开始计时，送到出餐口收款。", 640, 589, 22);
+    Text(help, "炒锅凑齐两样才开火。蒸笼保温，电饭煲一锅三份。锅边红条耗尽会烧焦。", 640, 552, 20);
+    Text(help, "单点奶茶可直接交付。其他菜先装盘，拼盘时把盘放回装盘台，再放下一份。", 640, 521, 19, theme::Lake);
+    const auto spring = BuildLevel(LevelId::SunnyKitchen).order_sequence;
+    const auto autumn = BuildLevel(LevelId::IslandKitchen).order_sequence;
+    for (int i = 0; i < 12; ++i) {
+        const auto& recipe = RecipeBook::Get(i % 2 == 0 ? spring[i / 2] : autumn[i / 2 + (i >= 8 ? 2 : 0)]);
+        const float x = 148.f + (i % 2) * 498.f;
+        const float y = 449.f - (i / 2) * 57.f;
+        Panel(help, x, y, 486, 53, i%2 ? Color(255, 229, 188) : theme::Mist, 6);
+        Icon(help, RecipeIcon(recipe.id), x + 32, y + 27, 53);
+        Text(help, recipe.name, x + 69, y + 38, 19, theme::Ink, TextHAlignment::LEFT)->enableBold();
+        Text(help, i % 2 ? "嘉定" : i >= 8 ? "两校区" : "四平路", x + 258, y + 38, 15, theme::Orange);
+        Text(help, std::to_string(recipe.price) + " 元", x + 441, y + 38, 18, theme::Blue);
+        FitText(Text(help, recipe.instructions, x + 69, y + 14, 16, theme::Slate, TextHAlignment::LEFT), 403);
     }
-    Text(help, "点工位走近，再点取放。拿错可退回原箱，备料台可暂存、交换或交给搭档。", 640, 450, 22);
-    Text(help, "切好再下锅，满 4 秒可端盘到炉灶直接装盘。满 8 秒烧焦，焦菜送回收桶。", 640, 414, 22);
-    Text(help, "也可在装盘台合并空盘和熟食。双拼多 20 秒，放回原盘再加另一份熟食。", 640, 378, 22, theme::Blue);
-    // 帮助页与订单共用配方对象。只在此处把所需食材转换成适合手机的短行。
-    const auto& recipes = RecipeBook::All();
-    const float width = 984.f / recipes.size();
-    for (size_t i = 0; i < recipes.size(); ++i) {
-        const auto& recipe = recipes[i];
-        const float x = 148.f + (i + 0.5f) * width;
-        Panel(help, x - width / 2 + 5, 191, width - 10, 153, theme::Mist);
-        Icon(help, RecipeIcon(recipe.id), x, 306, 70);
-        Text(help, recipe.name, x - 33, 253, 23, theme::Ink)->enableBold();
-        Text(help, std::to_string(recipe.points) + " 分", x + 60, 253, 18, theme::Blue);
-        std::string ingredients;
-        for (const auto& food : recipe.required_foods) {
-            if (!ingredients.empty()) ingredients += " + ";
-            ingredients += IngredientName(food.ingredient);
-        }
-        Text(help, ingredients, x, 218, 20, theme::Slate);
-    }
-    Text(help, "WASD / 方向键移动    Shift 冲刺    E / 空格取放    P 暂停或继续    F11 全屏    M 音乐", 640, 157, 20, theme::Slate);
+    Text(help, "WASD / 方向键移动    Shift 冲刺    E / 空格取放    P 暂停或继续    F11 全屏    M 音乐", 640, 139, 18, theme::Slate);
     AddMusicSwitch(help, {260, 67}, {220, 52});
     help->addChild(Button::Create("明白了", {519, 67}, {242, 60},
         [help] { help->removeFromParent(); }, theme::Orange));
