@@ -5,7 +5,9 @@
 [PASS] Campus missions, one-time bonuses and reset
 [PASS] Hands, processing, pause, burn and finish
 [PASS] Collisions and invalid input
+[PASS] Four facings, sprint, recovery and collision
+[PASS] Two-chef handoff, exchange, returns and direct plating
 [PASS] Order sequence cycling
 [PASS] Protocol and concurrency
 [PASS] Loopback LAN and reconnect
-178 assertions passed
+250 assertions passed

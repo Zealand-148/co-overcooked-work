@@ -42,6 +42,10 @@ bool AppDelegate::applicationDidFinishLaunching() {
     auto* desktopView = static_cast<GLViewImpl*>(view);
     keyboard_ = EventListenerKeyboard::create();
     keyboard_->onKeyPressed = [desktopView](EventKeyboard::KeyCode key, Event*) {
+        if (key == EventKeyboard::KeyCode::KEY_M || key == EventKeyboard::KeyCode::KEY_CAPITAL_M) {
+            kitchen::ui::GameAudio::ToggleMusic();
+            return;
+        }
         if (key != EventKeyboard::KeyCode::KEY_F11) return;
         if (desktopView->isFullscreen()) {
             desktopView->setWindowed(1280, 720);

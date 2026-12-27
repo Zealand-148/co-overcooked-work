@@ -1,7 +1,12 @@
+PASS windowed inline IPv4 editing, focus, navigation and delete
+PASS F11, inline IPv4, TCP join, lobby, back and windowed mode
 PASS menu, modal, island level
 PASS Jiading night reading, 180 + 50
+PASS M and both music switches stay synchronized
 PASS keyboard pause, resume, restart, menu
 PASS keyboard, joystick, action
 PASS tap route, processing, assembly, delivery
 PASS Siping alumni, 100 + 200 + 50
 PASS finish, replay
+PASS E, return, central counter, swap and Shift
+PASS collect hot pork with a plate and serve

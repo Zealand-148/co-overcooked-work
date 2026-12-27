@@ -176,7 +176,8 @@ Json SnapshotToJson(const GameSession& session, uint64_t elapsed_ticks) {
     for (const Player& player : session.players()) {
         Json value = {{"id", player.id}, {"name", player.name}, {"x", player.position.x},
                       {"y", player.position.y}, {"connected", player.connected},
-                      {"ready", player.ready}, {"held", nullptr}};
+                      {"ready", player.ready}, {"facing", static_cast<int>(player.facing)},
+                      {"stamina", player.stamina}, {"exhausted", player.exhausted}, {"held", nullptr}};
         if (player.held_item.has_value()) {
             value["held"] = ItemToJson(*player.held_item);
         }
@@ -257,6 +258,13 @@ GameSnapshot SnapshotFromJson(const Json& value) {
                            FiniteFloat(entry, "y", -100.0F, 1000.0F)};
         player.connected = Checked<bool>(entry, "connected");
         player.ready = Checked<bool>(entry, "ready");
+        const int facing = Checked<int>(entry, "facing");
+        if (facing < 0 || facing > static_cast<int>(Facing::Left)) {
+            throw std::invalid_argument("Invalid player facing");
+        }
+        player.facing = static_cast<Facing>(facing);
+        player.stamina = FiniteFloat(entry, "stamina", 0.f, kStaminaSeconds);
+        player.exhausted = Checked<bool>(entry, "exhausted");
         if (!entry.at("held").is_null()) {
             player.held_item = ItemFromJson(entry.at("held"));
         }

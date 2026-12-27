@@ -20,17 +20,22 @@ private:
     struct Counter {
         cocos2d::Node* root{};
         cocos2d::Node* selection{};
+        cocos2d::Sprite* surface{};
+        int tile{-1};
         cocos2d::Node* cargo{};
         cocos2d::DrawNode* progress{};
+        cocos2d::Node* plaque{};
         cocos2d::Label* status{};
-        std::optional<Art> contents;
+        int contents{-1};
     };
     struct Chef {
         cocos2d::Node* root{};
         cocos2d::Sprite* avatar{};
+        float stride{};
+        int tile{-1};
         cocos2d::Label* name{};
         cocos2d::Node* hand{};
-        std::optional<Art> contents;
+        int contents{-1};
     };
     struct Slip {
         cocos2d::Node* root{};
@@ -51,6 +56,7 @@ private:
     cocos2d::Node* root_{};
     cocos2d::Node* slips_{};
     cocos2d::DrawNode* path_{};
+    int last_score_{};
     std::vector<Counter> counters_;
     std::vector<Chef> chefs_;
     std::vector<Slip> cards_;

@@ -16,18 +16,19 @@ Station MakeStation(int id, StationType type, float x, float y) {
     return station;
 }
 
-// 地图设计用全宽、全高。碰撞以中心和半尺寸计算，转换只做一次。
-Rect MakeWall(float x, float y, float width, float height) {
-    return {{x, y}, {width / 2.0F, height / 2.0F}};
-}
-
-// 两关的基础物资位置相同，玩家切换校区后可复用取料路线。
+// 110 × 88 的连续台面，台后到外墙不足一个角色宽，避免误入窄缝。
 void AddSharedSources(std::vector<Station>* stations) {
-    stations->push_back(MakeStation(1, StationType::PorkChopSource, 110, 510));
-    stations->push_back(MakeStation(2, StationType::GreensSource, 270, 510));
-    stations->push_back(MakeStation(3, StationType::DoughSource, 110, 65));
-    stations->push_back(MakeStation(4, StationType::PlateSource, 270, 65));
-    stations->push_back(MakeStation(7, StationType::Trash, 1030, 65));
+    stations->push_back(MakeStation(1, StationType::PorkChopSource, 110, 521));
+    stations->push_back(MakeStation(2, StationType::GreensSource, 220, 521));
+    stations->push_back(MakeStation(3, StationType::DoughSource, 330, 521));
+    stations->push_back(MakeStation(4, StationType::PlateSource, 270, 59));
+    stations->push_back(MakeStation(5, StationType::CuttingBoard, 550, 521));
+    stations->push_back(MakeStation(6, StationType::Stove, 770, 521));
+    stations->push_back(MakeStation(7, StationType::Trash, 1040, 59));
+    stations->push_back(MakeStation(8, StationType::Assembly, 490, 59));
+    stations->push_back(MakeStation(12, StationType::Staging, 380, 59));
+    stations->push_back(MakeStation(13, StationType::Staging, 660, 521));
+    stations->push_back(MakeStation(14, StationType::Stove, 880, 521));
 }
 
 // 沿两个轴分别求到矩形的距离。投影落在矩形内的那一轴距离为零。
@@ -113,6 +114,17 @@ std::vector<Vec2> RouteToStation(const KitchenLevel& level, const Player& player
     frontier.push(start);
     constexpr std::pair<int, int> directions[]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
     Player probe;
+    // 相连台面之间没有空隙。折点可能提前 3 单位结束，停在分界线会误选隔壁格。
+    auto stableTarget = [&](Player at) {
+        const Vec2 center = at.position;
+        for (float dx : {-kMargin, kMargin}) {
+            for (float dy : {-kMargin, kMargin}) {
+                at.position = center + Vec2{dx, dy};
+                if (NearestStation(at, level.stations) != &*target) return false;
+            }
+        }
+        return true;
+    };
     while (!frontier.empty()) {
         const int current = frontier.front();
         frontier.pop();
@@ -120,7 +132,7 @@ std::vector<Vec2> RouteToStation(const KitchenLevel& level, const Player& player
         const bool clear = IsWalkable(level, probe.position, kMargin);
         // 终点在可交互范围内再深入 5 单位，给移动时提前切换折点留出误差。
         if (clear && EdgeDistanceSquared(probe.position, *target) <= kReach * kReach &&
-            NearestStation(probe, level.stations) == &*target) {
+            stableTarget(probe)) {
             // 相邻下标差为 ±1 或 ±cols。沿前驱回溯，只保留终点与方向发生变化的位置。
             std::vector<Vec2> route;
             int next = -1;
@@ -173,6 +185,8 @@ KitchenLevel BuildLevel(LevelId id) {
     KitchenLevel level;
     level.id = id;
     AddSharedSources(&level.stations);
+    // 三处花箱收住两端窄缝，和玩家、寻路、绘制共用边界。
+    level.walls = {{{27.5f, 521}, {27.5f, 44}}, {{1065, 521}, {55, 44}}, {{55, 59}, {55, 44}}};
     if (id == LevelId::SunnyKitchen) {
         // 四平路校区 · 开放动线，三张订单，单个中央长台。
         level.name = "学苑食堂";
@@ -182,12 +196,12 @@ KitchenLevel BuildLevel(LevelId id) {
         level.mission_note = "走过国立柱，还想吃大排配青菜。";
         level.order_sequence = {RecipeId::BraisedChop, RecipeId::OilNoodles,
                                 RecipeId::AlumniCombo, RecipeId::NanchangNoodles};
-        level.stations.push_back(MakeStation(5, StationType::CuttingBoard, 560, 510));
-        level.stations.push_back(MakeStation(6, StationType::Stove, 780, 510));
-        level.stations.push_back(MakeStation(8, StationType::Assembly, 560, 65));
-        level.stations.push_back(MakeStation(9, StationType::Serving, 800, 65));
-        level.stations.push_back(MakeStation(10, StationType::Assembly, 990, 280));
-        level.walls = {MakeWall(560, 290, 260, 76)};
+        // 两侧备料格可跨岛交接，中间直接装盘。
+        level.stations.push_back(MakeStation(9, StationType::Serving, 820, 59));
+        level.stations.push_back(MakeStation(10, StationType::Assembly, 560, 290));
+        level.stations.push_back(MakeStation(15, StationType::Staging, 450, 290));
+        level.stations.push_back(MakeStation(16, StationType::Staging, 670, 290));
+        level.stations.push_back(MakeStation(17, StationType::PlateSource, 710, 59));
         level.spawn_points = {{390, 420}, {390, 160}};
     } else if (id == LevelId::IslandKitchen) {
         // 嘉定校区 · 双岛分流，双切配台，首批四单含两份校友套餐。
@@ -201,14 +215,14 @@ KitchenLevel BuildLevel(LevelId id) {
         level.mission_note = "刚从嘉图出来，来碗南昌炒面！";
         level.order_sequence = {RecipeId::AlumniCombo, RecipeId::NanchangNoodles,
                                 RecipeId::BraisedChop, RecipeId::AlumniCombo, RecipeId::OilNoodles};
-        level.stations.push_back(MakeStation(5, StationType::CuttingBoard, 515, 510));
-        level.stations.push_back(MakeStation(11, StationType::CuttingBoard, 695, 65));
-        level.stations.push_back(MakeStation(6, StationType::Stove, 795, 510));
-        level.stations.push_back(MakeStation(8, StationType::Assembly, 485, 65));
-        level.stations.push_back(MakeStation(9, StationType::Serving, 985, 430));
-        level.stations.push_back(MakeStation(10, StationType::Assembly, 985, 180));
-        level.walls = {MakeWall(530, 275, 100, 240),
-                       MakeWall(730, 310, 100, 190)};
+        // 嘉定两列岛台间留 130 单位通道，南侧副切配台可独立开工。
+        level.stations.push_back(MakeStation(9, StationType::Serving, 1010, 360));
+        level.stations.push_back(MakeStation(10, StationType::Assembly, 730, 246));
+        level.stations.push_back(MakeStation(11, StationType::CuttingBoard, 710, 59));
+        level.stations.push_back(MakeStation(15, StationType::Staging, 490, 334));
+        level.stations.push_back(MakeStation(16, StationType::Staging, 490, 246));
+        level.stations.push_back(MakeStation(17, StationType::Staging, 730, 334));
+        level.stations.push_back(MakeStation(18, StationType::PlateSource, 820, 59));
         level.spawn_points = {{155, 300}, {310, 300}};
     } else {
         throw std::invalid_argument("Unknown kitchen level");
@@ -236,6 +250,7 @@ std::string StationName(StationType type) {
         case StationType::Assembly: return "装盘台";
         case StationType::Serving: return "出餐口";
         case StationType::Trash: return "回收桶";
+        case StationType::Staging: return "备料台";
     }
     return "工位";
 }
