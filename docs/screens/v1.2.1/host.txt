@@ -1,0 +1,5 @@
+PASS host lobby listening on LAN port 47077
+PASS two ready players, start and accept one order
+PASS pause from peer, disconnect and rejoin
+PASS one sale on host, revenue 6, order removed
+PASS restart with peer in lobby

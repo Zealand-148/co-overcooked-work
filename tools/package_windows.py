@@ -38,7 +38,7 @@ def main():
     for doc in ("音频素材来源.md", "Windows试玩指南.txt"):
         files["ReadMe.txt" if doc.endswith(".txt") else "docs/" + doc] = ROOT / "docs" / doc
     # 房主第一次建房可能被 Windows 防火墙拦截；交付包附带可右键管理员运行的放行脚本。
-    files["Windows/允许局域网联机.bat"] = ROOT / "允许局域网联机.bat"
+    files["Windows/允许局域网联机.bat"] = ROOT / "tools" / "允许局域网联机.bat"
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(args.output, "x", compression=ZIP_DEFLATED, compresslevel=9) as archive:
         for name, path in files.items():

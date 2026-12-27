@@ -484,9 +484,20 @@ bool LanTransport::StartHost(uint16_t port, JoinHandler on_join, CommandHandler 
     impl_->on_error = std::move(on_error);
     impl_->listen_socket = socket(AF_INET, SOCK_STREAM, 0);
     if (impl_->listen_socket == kInvalidSocket) return false;
-    int reuse = 1;
-    setsockopt(impl_->listen_socket, SOL_SOCKET, SO_REUSEADDR,
-               reinterpret_cast<const char*>(&reuse), sizeof(reuse));
+    // Winsock 的 SO_REUSEADDR 会允许两个房主抢同一监听端口。
+    // Windows 独占端口，其他平台沿用便于房主重开的地址重用语义。
+#ifdef _WIN32
+    constexpr int bind_option = SO_EXCLUSIVEADDRUSE;
+#else
+    constexpr int bind_option = SO_REUSEADDR;
+#endif
+    const int enabled = 1;
+    if (setsockopt(impl_->listen_socket, SOL_SOCKET, bind_option,
+                   reinterpret_cast<const char*>(&enabled), sizeof(enabled)) != 0) {
+        CloseSocket(impl_->listen_socket);
+        impl_->listen_socket = kInvalidSocket;
+        return false;
+    }
     sockaddr_in address{};
     address.sin_family = AF_INET;
     address.sin_addr.s_addr = htonl(INADDR_ANY);

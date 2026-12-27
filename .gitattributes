@@ -35,3 +35,4 @@ CMakeLists.txt text eol=lf
 *.fnt  binary
 *.tmx  binary
 *.zip  binary
+*.bat text eol=crlf

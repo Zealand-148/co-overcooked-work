@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <filesystem>
 #include <iphlpapi.h>
 #include <string>
@@ -18,7 +19,7 @@ std::string DesktopIpv4() {
     if (GetAdaptersInfo(buffer.data(), &bytes) != NO_ERROR) return fallback;
 
     // 多网卡时优先选有网关的无线网卡，其次选有线网卡，减少虚拟网卡地址干扰。
-    // 169.254.x.x 是未取得 DHCP 的链路本地地址，不能作为局域网房主地址。
+    // 优先显示常规局域网地址，忽略临时的链路本地地址。
     const auto is_link_local = [](const std::string& ip) { return ip.rfind("169.254.", 0) == 0; };
     const auto is_virtual = [](const IP_ADAPTER_INFO* adapter) {
         std::string text = adapter->Description;
@@ -41,8 +42,9 @@ std::string DesktopIpv4() {
         if (ip.empty() || ip == "0.0.0.0" || ip.rfind("127.", 0) == 0 || is_link_local(ip)) continue;
         const std::string gateway = adapter->GatewayList.IpAddress.String;
         const bool has_gateway = !gateway.empty() && gateway != "0.0.0.0";
-        const bool private_ip = ip.rfind("192.168.", 0) == 0 || ip.rfind("10.", 0) == 0 ||
-            (ip.rfind("172.", 0) == 0 && ip.size() > 4 && ip[4] >= '1' && ip[4] <= '3');
+        unsigned a = 0, b = 0;
+        const bool private_ip = std::sscanf(ip.c_str(), "%u.%u", &a, &b) == 2 &&
+            (a == 10 || (a == 192 && b == 168) || (a == 172 && b >= 16 && b <= 31));
         const int score = (has_gateway ? 8 : 0) + (is_virtual(adapter) ? -8 : 4) +
             (adapter->Type == IF_TYPE_IEEE80211 ? 4 : adapter->Type == MIB_IF_TYPE_ETHERNET ? 2 : 0) +
             (private_ip ? 2 : 0);

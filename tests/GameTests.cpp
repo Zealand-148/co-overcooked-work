@@ -1098,6 +1098,9 @@ void TestLanTransport() {
         [&] { return room.SnapshotMessage(); }, report);
     const uint16_t port = host.BoundPort();
     Check(started && port != 0, "Loopback host should bind an ephemeral LAN test port");
+    LanTransport competing;
+    Check(!competing.StartHost(port, {}, {}, {}, {}, report),
+          "A second host must not steal the listening port");
     LanTransport client;
     std::mutex messages_mutex;
     std::vector<Json> messages;

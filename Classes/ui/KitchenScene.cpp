@@ -220,8 +220,8 @@ void KitchenScene::BuildInterface() {
     Panel(this, 318, 72, 962, 2, theme::Gold, 0, 2);
     role_label_ = Text(this, "", 392, 52, 16, theme::Mist);
     held_label_ = Text(this, "", 392, 22, 19, theme::Gold);
-    network_label_ = Text(this, "", 416, 583, 15, Color::WHITE);
-    Panel(this, 353, mode_ == PlayMode::Solo ? 561 : 551, 126, mode_ == PlayMode::Solo ? 44 : 64, navy, 6, 2)->setOpacity(213);
+    network_label_ = Text(this, "", 416, 597, 15, Color::WHITE);
+    Panel(this, 353, mode_ == PlayMode::Solo ? 575 : 565, 126, mode_ == PlayMode::Solo ? 44 : 64, navy, 6, 2)->setOpacity(213);
     Panel(this, 462, 10, 2, 52, theme::Slate, 0, 2);
     Text(this, "Shift  冲刺", 1044, 49, 17, theme::Paper);
     Panel(this, 989, 19, 111, 10, theme::Slate, 4, 2);
@@ -597,10 +597,10 @@ void KitchenScene::RefreshPhaseOverlay() {
                     if (AllowLanFirewall()) {
                         Notify("已放行 TCP 47077，请让伙伴重试加入");
                     } else {
-                        Notify("未获得管理员权限；请右键以管理员身份运行 允许局域网联机.bat");
+                        Notify("未能确认放行，请检查授权或运行包内的局域网脚本");
                     }
                 }, theme::Lake));
-                Text(modal_, "伙伴连不上？点“放行防火墙”授权一次", 640, 231, 16, theme::Slate);
+                Text(modal_, "仅在可信局域网需要时授权，限当前游戏与本地子网", 640, 231, 16, theme::Slate);
             }
 #endif
         } else if (phase == Phase::Paused) {

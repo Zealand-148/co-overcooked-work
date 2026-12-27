@@ -403,26 +403,29 @@ void HostAddressField::Refresh() {
 std::string DesktopIpv4();
 #endif
 
-// JNI 只在安卓端参与编译。复制到 std::string 后及时归还 JVM 字符串和局部引用。
-// 不经过批处理，直接请求 UAC 提权调用系统自带 netsh。房主只需授权一次，
-// 规则对所有网络配置放行入站 TCP 47077；伙伴端无需修改防火墙。
+// 只有房主主动点击并同意 UAC，才为当前程序添加本地子网入站规则。
 bool AllowLanFirewall() {
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
     wchar_t system_directory[MAX_PATH]{};
-    if (GetSystemDirectoryW(system_directory, MAX_PATH) == 0) return false;
-    std::wstring netsh = std::wstring(system_directory) + L"\\netsh.exe";
-    const wchar_t* parameters =
+    const auto length = GetSystemDirectoryW(system_directory, MAX_PATH);
+    if (!length || length >= MAX_PATH) return false;
+    wchar_t program[32768]{};
+    const auto size = GetModuleFileNameW(nullptr, program, 32768);
+    if (!size || size >= 32768) return false;
+    const std::wstring netsh = std::wstring(system_directory) + L"\\netsh.exe";
+    const std::wstring parameters =
         L"advfirewall firewall add rule name=\"StoveSquad LAN 47077\" "
-        L"dir=in action=allow protocol=TCP localport=47077 profile=any";
+        L"dir=in action=allow protocol=TCP localport=" + std::to_wstring(kDefaultPort) +
+        L" remoteip=LocalSubnet profile=any program=\"" + program + L"\"";
     SHELLEXECUTEINFOW info{};
     info.cbSize = sizeof(info);
     info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_FLAG_NO_UI;
     info.lpVerb = L"runas";
     info.lpFile = netsh.c_str();
-    info.lpParameters = parameters;
+    info.lpParameters = parameters.c_str();
     info.nShow = SW_HIDE;
     if (!ShellExecuteExW(&info)) return false;
-    if (info.hProcess == nullptr) return true;
+    if (info.hProcess == nullptr) return false;
     const DWORD waited = WaitForSingleObject(info.hProcess, 15000);
     DWORD exit_code = 1;
     if (waited == WAIT_OBJECT_0) GetExitCodeProcess(info.hProcess, &exit_code);

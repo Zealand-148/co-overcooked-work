@@ -4,20 +4,20 @@
 
 [面向对象答辩指南](docs/面向对象答辩指南.md) · [项目文档](docs/项目文档.md) · [每日菜单与按需厨房](docs/每日菜单与按需厨房.md) · [美术与素材](docs/美术与素材.md) · [声音设计](docs/声音设计.md) · [音频素材来源](docs/音频素材来源.md) · [版本变化](docs/版本变化.md) · [AI 使用记录](ai-logs/README.md)
 
-**当前源码 v1.2.1 · 每日菜单 + 联机修复** · [版本变化](docs/版本变化.md) · [Windows 试玩包](dist/StoveSquad-v1.2.1-Windows-x86.zip) · [Android 安装包](dist/StoveSquad-v1.2.1-Android-arm64.apk) · [Android 安装说明](docs/Android安装说明.txt) · [一分钟入门](docs/Windows试玩指南.txt) · [v1.2.0 选关画面](docs/screens/v1.2.0/menu.png)
+**[v1.2.1 下载页](https://github.com/Zealand-148/co-overcooked-work/releases/tag/v1.2.1) · 自选菜单与局域网双人联机** · [Windows 试玩包](https://github.com/Zealand-148/co-overcooked-work/releases/download/v1.2.1/StoveSquad-v1.2.1-Windows-x86.zip) · [Android 安装包](https://github.com/Zealand-148/co-overcooked-work/releases/download/v1.2.1/StoveSquad-v1.2.1-Android-arm64.apk) · [Android 安装说明](docs/Android安装说明.txt) · [一分钟入门](docs/Windows试玩指南.txt) · [v1.2.0 选关画面](docs/screens/v1.2.0/menu.png)
 
-源码更新后请按第 3 节重新构建，运行 `build-win\bin\StoveSquad\StoveSquad.exe`；上一版 ZIP 解压后运行 `Windows/StoveSquad.exe`。**先到左边排队顾客处，空手按 E 或空格接单**。顾客递票后才会显示倒计时。左侧下方窗口出餐收款。联机协议为 v5，两端都要完整更新，单换 EXE 会缺少新图集。
+完整解压 Windows 试玩包后运行 `Windows/StoveSquad.exe`。**先到左边排队顾客处，空手按 E 或空格接单**。顾客递票后才会显示倒计时。左侧下方窗口出餐收款。联机协议为 v5，两端都要完整更新，单换 EXE 会缺少新图集。
 
 ![四平路接单与校园任务](docs/screens/v1.2.0/orders.png)
 
 [嘉定双岛实机画面](docs/screens/v1.2.0/fryer.png)
 
-[嘉定封面](docs/screens/v1.2.0/autumn.png) · [食堂菜谱](docs/screens/v1.2.0/help.png) · [学苑食堂](docs/screens/v1.2.0/spring.png) · [秋谷苑](docs/screens/v1.2.0/island.png) · [通关结算](docs/screens/v1.2.0/result.png) · [场景实测日志](docs/screens/v1.2.0/scenes.log) · [规则测试日志](docs/screens/v1.2.0/rules.txt)
+[嘉定封面](docs/screens/v1.2.0/autumn.png) · [食堂菜谱](docs/screens/v1.2.0/help.png) · [学苑食堂](docs/screens/v1.2.0/spring.png) · [秋谷苑](docs/screens/v1.2.0/island.png) · [通关结算](docs/screens/v1.2.0/result.png) · [场景实测日志](docs/screens/v1.2.1/scenes.txt) · [规则测试日志](docs/screens/v1.2.1/rules.txt)
 
 ## 1. 试玩与操作
 
 - **Windows**　使用 Release/交付包时，解压后打开 `Windows/StoveSquad.exe`；请保留程序旁的全部 DLL（包括 `glew32.dll`、`zlib1.dll`、`OpenAL32.dll` 等）和 `Resources` 文件夹。需要可用的 OpenGL 驱动和 Microsoft Visual C++ x86 运行库。存档目录 `Save` 需要可写。源码仓库请先按第 3 节构建。
-- **Android**　提供 arm64-v8a 安装包 `StoveSquad-v1.2.1-Android-arm64.apk`，可直接安装到 Android 7.0 及以上真机；横屏、触屏操作，联机使用同一局域网和 TCP 47077。旧版 v3/v4 安装包不能与新版房间联机。
+- **Android**　提供 arm64-v8a 安装包 `StoveSquad-v1.2.1-Android-arm64.apk`，使用调试证书签名，建议使用 Android 7.0 及以上真机。横屏触控，联机使用同一局域网和 TCP 47077。旧版 v3/v4 安装包不能与新版房间联机。
 - **选关与今日菜单**　先点一张校区餐券；点“今日菜单 4/4：…”可从该校区菜单中自选 1–4 道（默认前 4 道，取消不改动）。确认后再选“单人开始”或“双人建房”。“加入房间”使用房主选定的地图和今日菜单。“玩法与菜谱”可查看十二款餐品的做法、校区和售价。
 
 | 操作 | 触摸或鼠标 | 键盘 |
@@ -73,13 +73,13 @@
 
 交付正确只结算一单。同菜优先匹配实际剩余时间最短者，完全相同取编号最小者。错单保留餐品，烧焦与超时不收款。超时和出餐只释放名额，下一位顾客等待手动接单。达到目标后可继续营业，关卡倒计时归零才结算。暂停冻结关卡、订单和加工时间。
 
-![双人窗口接单](docs/screens/v1.1.0/partners.png)
+![双人联机实测，伙伴交付奶茶后营业额为 6 元](docs/screens/v1.2.1/guest.png)
 
 ## 2. 双人局域网
 
-1. 两台设备使用同一版本，处于可互访的同一局域网。房主选关并点“双人建房”，大厅会显示自动挑选的本机 IPv4（优先有网关的 Wi-Fi/有线网卡，跳过 169.254 和虚拟网卡）。房间使用 TCP 47077。
+1. 两台设备使用同一版本，处于可互访的同一局域网。房主选关、确认今日菜单后点“双人建房”，大厅会显示自动挑选的本机 IPv4（优先有网关的 Wi-Fi/有线网卡，跳过 169.254 地址并降低虚拟网卡优先级）。房间使用 TCP 47077，同一台电脑只能同时开一个房间。
 2. 伙伴点“加入房间”，点击[地址框](docs/screens/v1.1.0/join.png)，输入房主 IPv4，不含端口。Windows 支持 F11 全屏输入、Ctrl+A 全选和 Ctrl+V 粘贴完整地址。点“作为新伙伴加入”。双方准备后由房主开始。房主执行规则、生成快照，两端都能暂停，重开由房主操作。
-3. **房主第一次建房若被 Windows 防火墙拦截**：在大厅点“放行防火墙”，在系统 UAC 提示中允许管理员权限；或右键以管理员身份运行游戏目录的 `允许局域网联机.bat`。规则会放行入站 TCP 47077（所有网络配置），伙伴端无需设置。仍连不上时再核对 IPv4、访客网络隔离和路由器是否开启 AP 隔离。
+3. 若 Windows 防火墙拦截连接，房主可在可信网络中点“放行防火墙”并同意系统授权，或以管理员身份运行包内的 `Windows/允许局域网联机.bat`。新增规则仅允许本地子网访问当前游戏程序的入站 TCP 47077。伙伴无需改设置。仍连不上时请核对 IP、版本及路由器的访客网络或 AP 隔离设置。
 4. 伙伴掉线后双方都能看到状态。营业或暂停期间，房主检测到掉线后保留席位 60 秒。点击“重连”，或回菜单选择“加入房间 / 重连”里的“恢复上次席位”。原令牌和地址只在成功入房后更新。超时后由房主重开，伙伴再作为新人加入。
 5. 房主退出即结束房间。目前没有公网中继、自动发现或房主迁移功能。仅在可信局域网使用。
 
@@ -120,14 +120,15 @@ build-win\bin\StoveSquad\StoveSquad.exe
 
 ### Android 安装包
 
-需要 JDK 17、Android SDK（platform 33、build-tools 30.0.3 与 33.0.2、platform-tools）、NDK 23.1.7779620、CMake 3.22.1，以及 Cocos2d-x 4.0 的 Android 预编译库。配置 `ANDROID_HOME` 或在 `proj.android/local.properties` 填写 `sdk.dir`，并让 `COCOS2DX_ROOT` 指向引擎目录（本机可指向 `../co-overcooked-work/third_party/cocos2d-x`）。进入 `proj.android` 后执行：
+需要 JDK 17、Android SDK（platform 33、build-tools 30.0.3 与 33.0.2、platform-tools）、NDK 23.1.7779620、CMake 3.22.1，以及 Cocos2d-x 4.0 的 Android 预编译库。配置 `ANDROID_HOME` 或在 `proj.android/local.properties` 填写 `sdk.dir`。以下命令从项目根目录执行，使用项目内的引擎。
 
 ```bat
-set COCOS2DX_ROOT=D:\Assignment_fans\co-overcooked-work\third_party\cocos2d-x
+cd proj.android
+set "COCOS2DX_ROOT=%CD%\..\third_party\cocos2d-x"
 gradlew.bat :app:assembleRelease
 ```
 
-输出在 `proj.android/app/build/outputs/apk/release/app-release.apk`，只包含 `arm64-v8a`，使用本机 debug 签名，可直接安装到 Android 7.0 及以上真机。引擎静态库 `cpp_android_spec` 需要根 CMake 文件显式设置的 ANDROID 与 USE_FILE32API 宏。Gradle 自动把 `Resources` 复制到 assets；换图后需重新打包 APK。
+输出在 `proj.android/app/build/outputs/apk/release/app-release.apk`，只包含 `arm64-v8a`，使用本机 debug 签名，用于课程演示，建议使用 Android 7.0 及以上真机。引擎静态库 `cpp_android_spec` 需要根 CMake 文件显式设置的 ANDROID 与 USE_FILE32API 宏。Gradle 自动把 `Resources` 复制到 assets；换图后需重新打包 APK。
 
 ## 4. 测试与复现
 
@@ -139,7 +140,7 @@ cl /nologo /std:c++17 /utf-8 /EHsc /W4 /O2 /IClasses /Ithird_party Classes\core\
 build\game-tests.exe
 ```
 
-本轮实测 15 组 **947 项断言**通过，覆盖四向转身、冲刺体力、双人交接、端盘接菜、两关可达性、交付、碰撞、暂停、烧焦、超时、顾客交单、调饮与烘烤、双料合炒、三份米饭、订单时限、任务奖励、畸形协议消息、并发、本机 TCP 重连，以及今日菜单校验、按需厨房工位映射、重开与重连沿用菜单。
+本轮实测 15 组 **948 项断言**通过，覆盖四向转身、冲刺体力、双人交接、端盘接菜、两关可达性、交付、碰撞、暂停、烧焦、超时、顾客交单、调饮与烘烤、双料合炒、三份米饭、订单时限、任务奖励、畸形协议消息、并发、房主端口冲突、本机 TCP 重连，以及今日菜单校验、按需厨房工位映射、重开与重连沿用菜单。
 
 **场景集成**　用 x86 环境单独构建到 `build-ui`。这个测试程序在隐藏的 OpenGL 窗口内向 Cocos 派发按键和触摸事件，完成操作后自行退出。请勿把它当作玩家版本分发。
 
@@ -153,7 +154,13 @@ set STOVE_TEST_FULLSCREEN=
 type build-ui\bin\StoveSquad\Save\scenes.log
 ```
 
-17 项场景检查通过，覆盖每日菜单对话框的上限、取消、自定义选择与确认、按需厨房、四道新菜（炒锅、汤锅、调味台、糖醋锅）、三份米饭、校友套餐、奶茶、窗口接单与手递手交接、查菜谱、音乐开关、营业结算、地址编辑、选关、房主大厅防火墙入口、回环 TCP 联机、键盘与摇杆事件、暂停、重开、再玩。Android 安装包已在本机构建并完成签名/内容校验；两台实体设备上的 Wi-Fi 联机仍需在演示环境按指南核查一次。本轮 v1.2.0 新截图与日志见 `docs/screens/v1.2.0/`。
+17 项场景检查通过，覆盖菜单、按需厨房、加工与交付、暂停重开、F11 全屏地址输入和回环 TCP 联机。另用以下命令启动两个独立的 Windows 游戏进程。测试需要已连接的局域网网卡和空闲的 TCP 47077，两个临时目录分别保存房主和伙伴的进度。
+
+```bat
+python tools/test_lan_pair.py build-ui
+```
+
+两次实测均通过。房主只选奶茶并接单，伙伴制茶、暂停、离开并恢复席位。交付后两边都显示 6 元，订单清空。重开时菜单保留、营业额归零。详见[房主日志](docs/screens/v1.2.1/host.txt)、[伙伴日志](docs/screens/v1.2.1/guest.txt)和[房主画面](docs/screens/v1.2.1/host.png)。测试经同一台 Windows 电脑的 Wi-Fi IPv4 完成。Android 包已校验签名和资源，尚未在两台实体设备之间或 Android 真机上验证。
 
 ## 5. 来源与提交说明
 
