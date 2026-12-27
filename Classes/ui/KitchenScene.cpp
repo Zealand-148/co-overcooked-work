@@ -598,7 +598,6 @@ void KitchenScene::RefreshPhaseOverlay() {
                         Notify("未能确认放行，请检查授权或运行包内的局域网脚本");
                     }
                 }, theme::Lake));
-                Text(modal_, "仅在可信局域网需要时授权，限当前游戏与本地子网", 640, 231, 16, theme::Slate);
             }
 #endif
         } else if (phase == Phase::Paused) {
