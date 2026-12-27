@@ -9,8 +9,8 @@ android {
         applicationId 'com.course.stovesquad'
         minSdk 21
         targetSdk 33
-        versionCode 1
-        versionName '1.0.0'
+        versionCode 3
+        versionName '1.2.1'
         // CMake 目标名要与 Manifest 中 android.app.lib_name 一致，Activity 才能加载库。
         externalNativeBuild {
             cmake {

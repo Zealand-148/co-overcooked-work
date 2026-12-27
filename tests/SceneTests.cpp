@@ -103,6 +103,19 @@ void CheckJoinField(bool fullscreen) {
     Expect("127.0.0.1");
 }
 
+// 房主大厅必须给出放行防火墙入口，避免 Windows 默认拦截入站 TCP 47077。
+void CheckHostLobby() {
+    Tap(1125, 182);
+    for (int wait = 0; wait < 200 && !HasText(Director::getInstance()->getRunningScene(), "学苑食堂  ·  双人备餐"); ++wait) {
+        Frame();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    Expect("学苑食堂  ·  双人备餐");
+    Expect("放行防火墙");
+    Tap(640, 202);
+    Expect("单人开始");
+}
+
 // 显式启用才切换显示模式和使用联机端口。用本机房主验证完整的加入流程。
 void CheckFullscreenJoin() {
     using namespace kitchen;
@@ -271,6 +284,8 @@ int RunSceneTests(AppDelegate& app) {
         Tap(763, 179);
         Expect("单人开始");
         log << "PASS daily menu dialog limit and cancel" << std::endl;
+        CheckHostLobby();
+        log << "PASS host lobby shows firewall helper" << std::endl;
         if (std::getenv("STOVE_TEST_FULLSCREEN")) {
             CheckFullscreenJoin();
             log << "PASS F11, IPv4 editing, TCP join, two chefs, synchronized mission and pause, return" << std::endl;

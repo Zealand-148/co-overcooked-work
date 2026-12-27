@@ -382,7 +382,7 @@ struct LanTransport::Impl {
         }
         freeaddrinfo(addresses);
         if (!connected) {
-            if (running) NotifyError("无法连接，请检查 Wi-Fi、IP 地址和房主是否已建房");
+            if (running) NotifyError("无法连接：请检查同一 Wi-Fi、房主 IP，并在房主电脑点“放行防火墙”放行 TCP 47077");
             return;
         }
         std::string outbound;
@@ -442,7 +442,7 @@ struct LanTransport::Impl {
         }
         CloseSocket(client_socket);
         client_socket = kInvalidSocket;
-        if (running && !join_rejected) NotifyError("连接已断开，请检查网络后重试");
+        if (running && !join_rejected) NotifyError("连接已断开或两台设备版本不一致，请使用同一版本并检查防火墙后重试");
     }
 
     void FlushRaw(std::string* outbound) {

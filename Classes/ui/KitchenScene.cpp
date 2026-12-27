@@ -590,6 +590,19 @@ void KitchenScene::RefreshPhaseOverlay() {
             if (!guest) modal_->addChild(Button::Create("开始营业", {659, 276}, {256, 64},
                 [this] { Send("start"); }, theme::Orange));
             modal_->addChild(Button::Create("返回菜单", {521, 174}, {238, 57}, back, theme::Slate));
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
+            if (!guest) {
+                // 入站规则需要管理员权限，游戏只负责拉起系统 UAC 提示，不静默改防火墙。
+                modal_->addChild(Button::Create("放行防火墙", {760, 174}, {188, 57}, [this] {
+                    if (AllowLanFirewall()) {
+                        Notify("已放行 TCP 47077，请让伙伴重试加入");
+                    } else {
+                        Notify("未获得管理员权限；请右键以管理员身份运行 允许局域网联机.bat");
+                    }
+                }, theme::Lake));
+                Text(modal_, "伙伴连不上？点“放行防火墙”授权一次", 640, 231, 16, theme::Slate);
+            }
+#endif
         } else if (phase == Phase::Paused) {
             Text(modal_, "营业暂停", 640, 518, 40, theme::Blue);
             Text(modal_, "关卡、订单和加工计时均已暂停", 640, 435, 25);

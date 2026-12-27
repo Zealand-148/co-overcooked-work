@@ -1,7 +1,10 @@
 #include "AppDelegate.h"
 
+#include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <iphlpapi.h>
+#include <string>
 #include <vector>
 
 namespace kitchen::ui {
@@ -15,14 +18,34 @@ std::string DesktopIpv4() {
     if (GetAdaptersInfo(buffer.data(), &bytes) != NO_ERROR) return fallback;
 
     // 多网卡时优先选有网关的无线网卡，其次选有线网卡，减少虚拟网卡地址干扰。
+    // 169.254.x.x 是未取得 DHCP 的链路本地地址，不能作为局域网房主地址。
+    const auto is_link_local = [](const std::string& ip) { return ip.rfind("169.254.", 0) == 0; };
+    const auto is_virtual = [](const IP_ADAPTER_INFO* adapter) {
+        std::string text = adapter->Description;
+        std::transform(text.begin(), text.end(), text.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        static const char* keywords[] = {
+            "virtual", "hyper-v", "wsl", "vmware", "virtualbox", "tap-", "tunnel",
+            "loopback", "bluetooth", "zerotier", "tailscale", "wireguard", "vpn",
+            "npcap", "array networks"
+        };
+        for (const char* keyword : keywords) {
+            if (text.find(keyword) != std::string::npos) return true;
+        }
+        return false;
+    };
     std::string address = fallback;
     int best = -1;
     for (auto* adapter = buffer.data(); adapter; adapter = adapter->Next) {
         const std::string ip = adapter->IpAddressList.IpAddress.String;
-        if (ip.empty() || ip == "0.0.0.0" || ip.rfind("127.", 0) == 0) continue;
+        if (ip.empty() || ip == "0.0.0.0" || ip.rfind("127.", 0) == 0 || is_link_local(ip)) continue;
         const std::string gateway = adapter->GatewayList.IpAddress.String;
-        const int score = (!gateway.empty() && gateway != "0.0.0.0" ? 4 : 0) +
-            (adapter->Type == IF_TYPE_IEEE80211 ? 2 : adapter->Type == MIB_IF_TYPE_ETHERNET ? 1 : 0);
+        const bool has_gateway = !gateway.empty() && gateway != "0.0.0.0";
+        const bool private_ip = ip.rfind("192.168.", 0) == 0 || ip.rfind("10.", 0) == 0 ||
+            (ip.rfind("172.", 0) == 0 && ip.size() > 4 && ip[4] >= '1' && ip[4] <= '3');
+        const int score = (has_gateway ? 8 : 0) + (is_virtual(adapter) ? -8 : 4) +
+            (adapter->Type == IF_TYPE_IEEE80211 ? 4 : adapter->Type == MIB_IF_TYPE_ETHERNET ? 2 : 0) +
+            (private_ip ? 2 : 0);
         if (score > best) {
             address = ip;
             best = score;
