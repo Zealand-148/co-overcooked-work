@@ -1,5 +1,6 @@
 PASS windowed inline IPv4 editing, focus, navigation and delete
 PASS daily menu dialog limit and cancel
+PASS host lobby shows firewall helper
 PASS handoff via customer, E, space and tap, four orders
 PASS Jiading fried wings with seasoning
 PASS Nanchang noodles require both cooked ingredients, one subsidy
