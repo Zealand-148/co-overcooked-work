@@ -10,10 +10,13 @@ import time
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("build", type=Path, help="CMake build with STOVE_SCENE_TESTS=ON")
+    parser.add_argument("build",
+                        type=Path,
+                        help="CMake build with STOVE_SCENE_TESTS=ON")
     args = parser.parse_args()
     build = args.build.resolve()
-    if "STOVE_SCENE_TESTS:BOOL=ON" not in (build / "CMakeCache.txt").read_text("utf-8").splitlines():
+    if "STOVE_SCENE_TESTS:BOOL=ON" not in (
+            build / "CMakeCache.txt").read_text("utf-8").splitlines():
         parser.error("requires -DSTOVE_SCENE_TESTS=ON")
     binary = build / "bin/StoveSquad"
     report = build / "lan-pair"
@@ -30,8 +33,10 @@ def main():
 
         def launch(role):
             folder = folders[role]
-            processes[role] = subprocess.Popen(
-                [str(folder / "StoveSquad.exe")], cwd=folder, env=dict(os.environ, STOVE_TEST_PAIR=role))
+            processes[role] = subprocess.Popen([str(folder / "StoveSquad.exe")],
+                                               cwd=folder,
+                                               env=dict(os.environ,
+                                                        STOVE_TEST_PAIR=role))
 
         def log(role):
             path = folders[role] / "Save/scenes.log"
@@ -41,8 +46,11 @@ def main():
             launch("host")
             deadline = time.monotonic() + 20
             while "PASS host lobby" not in log("host"):
-                if processes["host"].poll() is not None or time.monotonic() > deadline:
-                    raise RuntimeError("Host did not start. Check the LAN adapter and TCP 47077.")
+                if processes["host"].poll() is not None or time.monotonic(
+                ) > deadline:
+                    raise RuntimeError(
+                        "Host did not start. Check the LAN adapter and TCP 47077."
+                    )
                 time.sleep(0.1)
             launch("guest")
             deadline = time.monotonic() + 100
@@ -59,7 +67,10 @@ def main():
                 print(role, contents, sep="\n")
                 (report / f"{role}.txt").write_text(contents, encoding="utf-8")
                 for image in (folders[role] / "Save").glob("*.png"):
-                    shutil.copyfile(image, report / f"{role}.png" if image.name.startswith("pair-") else report / f"{role}-failure.png")
+                    shutil.copyfile(
+                        image,
+                        report / f"{role}.png" if image.name.startswith("pair-")
+                        else report / f"{role}-failure.png")
 
 
 if __name__ == "__main__":

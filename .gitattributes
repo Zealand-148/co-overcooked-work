@@ -6,6 +6,11 @@
 *.h     text eol=lf
 *.hpp   text eol=lf
 *.c     text eol=lf
+*.java  text eol=lf
+*.py    text eol=lf
+.gitattributes text eol=lf
+.clang-format text eol=lf
+.style.yapf text eol=lf
 *.md    text eol=lf
 *.txt   text eol=lf
 *.json  text eol=lf

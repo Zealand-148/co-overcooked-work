@@ -2,7 +2,7 @@
 
 《程序设计范式》选题二，限时餐厅。游戏使用 **C++17 和 Cocos2d-x 4.0**。单人可完整游玩，也支持两台设备在同一局域网内协作。Windows 与 Android 共用场景、规则和 TCP 协议。
 
-[面向对象答辩指南](docs/面向对象答辩指南.md) · [项目文档](docs/项目文档.md) · [每日菜单与按需厨房](docs/每日菜单与按需厨房.md) · [美术与素材](docs/美术与素材.md) · [声音设计](docs/声音设计.md) · [音频素材来源](docs/音频素材来源.md) · [版本变化](docs/版本变化.md) · [AI 使用记录](ai-logs/README.md)
+[面向对象答辩指南](docs/面向对象答辩指南.md) · [项目文档](docs/项目文档.md) · [代码规范与阅读示例](docs/代码规范.md) · [每日菜单与按需厨房](docs/每日菜单与按需厨房.md) · [美术与素材](docs/美术与素材.md) · [声音设计](docs/声音设计.md) · [音频素材来源](docs/音频素材来源.md) · [版本变化](docs/版本变化.md) · [AI 使用记录](ai-logs/README.md)
 
 **[v1.3.0 下载页](https://github.com/Zealand-148/co-overcooked-work/releases/tag/v1.3.0) · 中岛厨房与通用装盘** · [Windows 试玩包](https://github.com/Zealand-148/co-overcooked-work/releases/download/v1.3.0/StoveSquad-v1.3.0-Windows-x86.zip) · [Android 安装包](https://github.com/Zealand-148/co-overcooked-work/releases/download/v1.3.0/StoveSquad-v1.3.0-Android-arm64.apk) · [Android 安装说明](docs/Android安装说明.txt) · [一分钟入门](docs/Windows试玩指南.txt) · [中岛版选关画面](docs/screens/v1.3.0/menu.png)
 

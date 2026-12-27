@@ -34,7 +34,8 @@ MIN_ZIP_ENTRIES = 1000
 
 def is_valid_zip(path: Path, minimum_bytes: int) -> bool:
     """联合检查大小、ZIP 目录和条目数，过滤截断的下载文件及错误页面。"""
-    if not path.exists() or path.stat().st_size <= minimum_bytes or not zipfile.is_zipfile(path):
+    if not path.exists() or path.stat(
+    ).st_size <= minimum_bytes or not zipfile.is_zipfile(path):
         return False
     try:
         with zipfile.ZipFile(path) as archive:
@@ -46,21 +47,28 @@ def is_valid_zip(path: Path, minimum_bytes: int) -> bool:
 def fetch_archive(urls: list[str], target: Path, minimum_bytes: int) -> None:
     """优先复用下载缓存。失败时清理残留文件，再尝试下一个地址。"""
     if is_valid_zip(target, minimum_bytes):
-        print(f"[skip] {target.name} already downloaded ({target.stat().st_size} bytes)")
+        print(
+            f"[skip] {target.name} already downloaded ({target.stat().st_size} bytes)"
+        )
         return
     for url in urls:
         try:
             print(f"[get ] {url}")
-            with urllib.request.urlopen(url, timeout=90) as source, target.open("wb") as sink:
+            with urllib.request.urlopen(
+                    url, timeout=90) as source, target.open("wb") as sink:
                 shutil.copyfileobj(source, sink, 1024 * 256)
             if is_valid_zip(target, minimum_bytes):
                 print(f"[ok  ] {target.name}: {target.stat().st_size} bytes")
                 return
-            print(f"[warn] incomplete archive ({target.stat().st_size} bytes), trying next mirror")
+            print(
+                f"[warn] incomplete archive ({target.stat().st_size} bytes), trying next mirror"
+            )
         except Exception as error:  # noqa: BLE001 - try the next mirror
             print(f"[warn] {type(error).__name__}: {error}")
         target.unlink(missing_ok=True)
-    raise RuntimeError(f"Could not download a valid {target.name}; use --engine-zip/--deps-zip")
+    raise RuntimeError(
+        f"Could not download a valid {target.name}; use --engine-zip/--deps-zip"
+    )
 
 
 def fetch_text(urls: list[str], target: Path) -> None:
@@ -71,7 +79,8 @@ def fetch_text(urls: list[str], target: Path) -> None:
     for url in urls:
         try:
             print(f"[get ] {url}")
-            with urllib.request.urlopen(url, timeout=60) as source, target.open("wb") as sink:
+            with urllib.request.urlopen(
+                    url, timeout=60) as source, target.open("wb") as sink:
                 shutil.copyfileobj(source, sink)
             if target.stat().st_size > 100_000:
                 return
@@ -84,15 +93,18 @@ def fetch_text(urls: list[str], target: Path) -> None:
 def extract(zip_path: Path, destination: Path) -> Path:
     """GitHub 发布包包含一层带版本号的根目录，将它交给调用方统一重命名。"""
     if not zipfile.is_zipfile(zip_path):
-        raise RuntimeError(f"{zip_path} is not a valid ZIP archive; delete it and retry")
+        raise RuntimeError(
+            f"{zip_path} is not a valid ZIP archive; delete it and retry")
     destination.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(zip_path) as archive:
         members = [Path(entry) for entry in archive.namelist()]
-        if not members or any(p.anchor or not p.parts or ".." in p.parts for p in members):
+        if not members or any(
+                p.anchor or not p.parts or ".." in p.parts for p in members):
             raise RuntimeError(f"{zip_path} contains invalid archive paths")
         root = members[0].parts[0]
         if any(p.parts[0] != root for p in members):
-            raise RuntimeError(f"{zip_path} must contain a single root directory")
+            raise RuntimeError(
+                f"{zip_path} must contain a single root directory")
         archive.extractall(destination)
     return destination / root
 
@@ -125,14 +137,22 @@ def main() -> int:
         if not (unpacked_engine / "cocos" / "cocos2d.h").is_file():
             raise RuntimeError("engine archive did not contain cocos/cocos2d.h")
         if not (unpacked_deps / "CMakeLists.txt").is_file():
-            raise RuntimeError("prebuilt dependency archive is missing external/CMakeLists.txt")
+            raise RuntimeError(
+                "prebuilt dependency archive is missing external/CMakeLists.txt"
+            )
         # 离线用户也可以按目标平台单独准备依赖。至少要有一个受支持平台的预编译库。
         png = unpacked_deps / "png/prebuilt"
-        if not any((png / lib).is_file() for lib in ("android/arm64-v8a/libpng.a", "win32/libpng.lib")):
-            raise RuntimeError("prebuilt archive is missing both Android arm64 and Win32 libpng")
+        if not any(
+            (png / lib).is_file()
+                for lib in ("android/arm64-v8a/libpng.a", "win32/libpng.lib")):
+            raise RuntimeError(
+                "prebuilt archive is missing both Android arm64 and Win32 libpng"
+            )
 
         # 保留引擎自己的版本配置。库内的 Android、Windows 等平台子目录由 CMake 选择。
-        shutil.copytree(unpacked_deps, unpacked_engine / "external", dirs_exist_ok=True,
+        shutil.copytree(unpacked_deps,
+                        unpacked_engine / "external",
+                        dirs_exist_ok=True,
                         ignore=shutil.ignore_patterns("config.json"))
         if engine_target.exists():
             shutil.rmtree(engine_target)
@@ -141,7 +161,9 @@ def main() -> int:
     json_header = third_party / "json.hpp"
     if not json_header.exists():
         fetch_text(JSON_URLS, json_header)
-    print("[done] dependencies are ready; see README.md for the Gradle build steps")
+    print(
+        "[done] dependencies are ready; see README.md for the Gradle build steps"
+    )
     return 0
 
 
