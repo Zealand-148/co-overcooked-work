@@ -290,14 +290,14 @@ void KitchenBoard::UpdateChef(Chef& view, const Player& player, bool local, bool
 // 左上角展示本局选定的今日菜单；下一位的请求放在手边，已接订单才上小票墙。
 void KitchenBoard::DrawQueue() {
     students_->removeAllChildren();
-    Text(students_, "今日菜单 · " + std::to_string(menu_.size()) + " 道", 164, 608, 15, ink)->enableBold();
+    Text(students_, "今日菜单 · " + std::to_string(menu_.size()) + " 道", 164, 594, 15, ink)->enableBold();
     for (size_t i=0; i<menu_.size(); ++i) {
         const auto& dish = RecipeBook::Get(menu_[i]);
-        const float y = 575.f - 42.f * static_cast<float>(i);
-        Panel(students_,46,y-18,237,38,Color(255,241,207),6);
-        Panel(students_,48,y-16,233,34,Color(255,250,232),4);
-        if (i + 1 < menu_.size()) Panel(students_,52,y-22,225,1,Color(214,151,102),0);
-        Icon(students_,RecipeIcon(dish.id),76,y,45);
+        const float y = 565.f - 37.f * static_cast<float>(i);
+        Panel(students_,46,y-17,237,34,Color(255,241,207),6);
+        Panel(students_,48,y-15,233,30,Color(255,250,232),4);
+        if (i + 1 < menu_.size()) Panel(students_,52,y-19,225,1,Color(214,151,102),0);
+        Icon(students_,RecipeIcon(dish.id),76,y,38);
         Text(students_,dish.name,107,y,19,ink,TextHAlignment::LEFT)->enableBold();
         Text(students_,std::to_string(dish.price)+"元",271,y,18,ruby,TextHAlignment::RIGHT)->enableBold();
     }
@@ -396,7 +396,7 @@ void KitchenBoard::Render(const GameSnapshot& state, int player_id, const Statio
         if (station.type == StationType::Serving && state.revenue > last_revenue_ && state.phase == Phase::Playing) {
             const Vec2 p = Screen(station.center);
             auto* reward = Text(root_, "+¥" + std::to_string(state.revenue - last_revenue_),
-                                p.x, p.y + 52, 28, theme::Orange);
+                                p.x - 75, p.y + 14, 26, theme::Orange);
             reward->setLocalZOrder(8);
             reward->enableOutline(Color4B(theme::Paper), 2);
             reward->runAction(Sequence::create(MoveBy::create(.5f, Vec2(0, 22)),

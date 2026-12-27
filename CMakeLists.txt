@@ -63,7 +63,7 @@ elseif(WIN32)
                                     PROPERTIES OBJECT_DEPENDS "${GAME_HEADERS}")
     endif()
     add_executable(StoveSquad WIN32 proj.win32/main.cpp ${GAME_SOURCES})
-    target_link_libraries(StoveSquad imm32 iphlpapi ws2_32)
+    target_link_libraries(StoveSquad imm32 iphlpapi ws2_32 shell32)
     # 可选的场景验收构建运行在隐藏的独立窗口，不把测试入口带入正常发行包。
     option(STOVE_SCENE_TESTS "Run Cocos scene tests instead of interactive play" OFF)
     if(STOVE_SCENE_TESTS)

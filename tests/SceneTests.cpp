@@ -22,12 +22,13 @@ void Frame(float dt = 1.f / 60) {
 }
 
 // 只查询可见节点。隐藏弹窗中的同名按钮不能让断言误通过。
-bool HasText(Node* root, const std::string& text) {
+bool HasText(Node* root, const std::string& text, bool partial = false) {
     if (!root->isVisible()) return false;
     auto* label = dynamic_cast<Label*>(root);
-    if (label && label->getString() == text) return true;
+    if (label && (partial ? label->getString().find(text) != std::string::npos :
+                            label->getString() == text)) return true;
     for (auto* child : root->getChildren()) {
-        if (HasText(child, text)) return true;
+        if (HasText(child, text, partial)) return true;
     }
     return false;
 }
@@ -101,6 +102,19 @@ void CheckJoinField(bool fullscreen) {
     KeyTap(Key::KEY_ENTER);
     KeyTap(Key::KEY_8);
     Expect("127.0.0.1");
+}
+
+// 房主大厅必须给出放行防火墙入口，避免 Windows 默认拦截入站 TCP 47077。
+void CheckHostLobby() {
+    Tap(1125, 182);
+    for (int wait = 0; wait < 200 && !HasText(Director::getInstance()->getRunningScene(), "学苑食堂  ·  双人备餐"); ++wait) {
+        Frame();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    Expect("学苑食堂  ·  双人备餐");
+    Expect("放行防火墙");
+    Tap(640, 202);
+    Expect("单人开始");
 }
 
 // 显式启用才切换显示模式和使用联机端口。用本机房主验证完整的加入流程。
@@ -236,6 +250,112 @@ void Plate() {
     At(8,"合并装盘");
 }
 
+// 两个独立的 Cocos 进程通过本机实际网卡地址连接。只操作界面，不改房间状态。
+void AwaitLabel(const std::string& text, bool partial = false) {
+    const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(25);
+    while (!HasText(Director::getInstance()->getRunningScene(), text, partial)) {
+        if (std::chrono::steady_clock::now() > limit)
+            throw std::runtime_error("Timed out waiting for " + text);
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        Frame();
+    }
+}
+
+void CheckLanPair(const std::string& role, std::ostream& log) {
+    std::string ip;
+    kitchen::ui::ShowLocalIpv4([&](const std::string& address) { ip = address; });
+    if (!kitchen::ui::IsValidIpv4(ip) || ip.rfind("127.", 0) == 0)
+        throw std::runtime_error("A non-loopback LAN adapter is required");
+    level = kitchen::BuildLevel(kitchen::LevelId::SunnyKitchen, {kitchen::RecipeId::MilkTea});
+    auto operate = [](int station, const std::string& action) {
+        TouchStation(station);
+        AwaitLabel(action);
+        KeyTap(Key::KEY_E);
+    };
+    if (role == "host") {
+        Tap(1033,249);
+        Tap(428,468); Tap(836,468); Tap(428,406);
+        Tap(428,344); Tap(836,406);
+        Tap(535,179);
+        Expect("今日菜单 1/4：奶茶");
+        Tap(1125,182);
+        AwaitLabel("伙伴输入 " + ip + " 加入", true);
+        log << "PASS host lobby listening on LAN port 47077" << std::endl;
+        Tap(488,305);
+        AwaitLabel("伙伴   已准备", true);
+        Tap(785,305);
+        AwaitLabel("暂停");
+        operate(19, "接单");
+        AwaitLabel("第 2 位同学");
+        log << "PASS two ready players, start and accept one order" << std::endl;
+        AwaitLabel("营业暂停");
+        AwaitLabel("离线");
+        AwaitLabel("P2");
+        log << "PASS pause from peer, disconnect and rejoin" << std::endl;
+        // 由伙伴恢复营业，验证其重连后仍有操作权限。
+        AwaitLabel("暂停");
+        AwaitLabel("¥6 / ¥40");
+        Expect("左侧窗口接单");
+        Picture("pair-host.png");
+        log << "PASS one sale on host, revenue 6, order removed" << std::endl;
+        AwaitLabel("营业暂停");
+        Tap(780,306);
+        AwaitLabel("学苑食堂  ·  双人备餐");
+        AwaitLabel("伙伴   已准备", true);
+        AwaitLabel("等待加入", true);
+        log << "PASS restart with peer in lobby" << std::endl;
+    } else if (role == "guest") {
+        Tap(833,92);
+        Tap(640,412);
+        TypeAddress(ip);
+        Tap(640,270);
+        AwaitLabel("学苑食堂  ·  双人备餐");
+        Expect("今日菜单 · 1 道");
+        Expect("茶底箱");
+        Expect("饮料机");
+        Tap(640,305);
+        AwaitLabel("第 2 位同学");
+        log << "PASS LAN join, host-selected menu, stations and order" << std::endl;
+        operate(20, "取茶底");
+        AwaitLabel("放回原箱");
+        operate(21, "调饮");
+        AwaitLabel("加工中");
+        AwaitLabel("取出");
+        KeyTap(Key::KEY_E);
+        AwaitLabel("配料不符");
+        KeyTap(Key::KEY_P);
+        AwaitLabel("营业暂停");
+        Tap(640,200);
+        AwaitLabel("单人开始");
+        // 让房主处理 TCP 关闭并显示离线标记。
+        for (int i=0; i<30; ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            Frame();
+        }
+        Tap(833,92);
+        Expect("恢复上次席位");
+        Tap(490,270);
+        AwaitLabel("营业暂停");
+        KeyTap(Key::KEY_P);
+        AwaitLabel("暂停");
+        log << "PASS brew tea, disconnect, restore paused seat and resume" << std::endl;
+        operate(9, "出餐");
+        AwaitLabel("¥6 / ¥40");
+        Expect("左侧窗口接单");
+        Picture("pair-guest.png");
+        log << "PASS serve restored drink, revenue 6, order removed" << std::endl;
+        KeyTap(Key::KEY_P);
+        AwaitLabel("学苑食堂  ·  双人备餐");
+        Expect("今日菜单 · 1 道");
+        Expect("¥0 / ¥40");
+        Tap(640,305);
+        AwaitLabel("取消准备");
+        log << "PASS restart preserves menu, resets revenue and allows ready" << std::endl;
+    } else {
+        throw std::runtime_error("Invalid STOVE_TEST_PAIR role");
+    }
+}
+
 }  // namespace
 
 int RunSceneTests(AppDelegate& app) {
@@ -249,6 +369,12 @@ int RunSceneTests(AppDelegate& app) {
         Frame();
         Frame();
         Expect("单人开始");
+        if (const auto* role = std::getenv("STOVE_TEST_PAIR")) {
+            CheckLanPair(role,log);
+            Director::getInstance()->end();
+            Frame();
+            return 0;
+        }
         Picture("menu.png");
         Tap(833, 92);
         Expect("加入双人厨房");
@@ -271,6 +397,8 @@ int RunSceneTests(AppDelegate& app) {
         Tap(763, 179);
         Expect("单人开始");
         log << "PASS daily menu dialog limit and cancel" << std::endl;
+        CheckHostLobby();
+        log << "PASS host lobby shows firewall helper" << std::endl;
         if (std::getenv("STOVE_TEST_FULLSCREEN")) {
             CheckFullscreenJoin();
             log << "PASS F11, IPv4 editing, TCP join, two chefs, synchronized mission and pause, return" << std::endl;

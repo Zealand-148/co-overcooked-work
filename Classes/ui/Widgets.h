@@ -95,5 +95,8 @@ void AddModalShield(cocos2d::Node* parent);
 std::string DescribeItem(const Item* item);
 bool IsValidIpv4(const std::string& host);
 void ShowLocalIpv4(std::function<void(const std::string&)> callback);
+// Windows 房主用管理员权限放行 TCP 47077，解决系统防火墙拦截局域网入站。
+// 其他平台没有需要放行的桌面防火墙，返回 false 即可。
+bool AllowLanFirewall();
 
 }  // namespace kitchen::ui

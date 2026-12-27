@@ -39,8 +39,11 @@ public class AppActivity extends Cocos2dxActivity {
                 for (InetAddress address : Collections.list(network.getInetAddresses())) {
                     if (address.isLoopbackAddress() || !(address instanceof Inet4Address)) continue;
                     String ip = address.getHostAddress();
+                    // 未取得 DHCP 的 169.254.x.x 不能作为局域网房主地址。
+                    if (ip.startsWith("169.254.")) continue;
                     // 多网卡设备优先展示 Wi-Fi 或热点地址，其他 IPv4 仅作备选。
-                    if (network.getName().startsWith("wlan") || network.getName().startsWith("ap")) return ip;
+                    if (network.getName().startsWith("wlan") || network.getName().startsWith("ap") ||
+                        network.getName().startsWith("swlan")) return ip;
                     fallback = ip;
                 }
             }

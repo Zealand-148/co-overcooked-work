@@ -218,8 +218,8 @@ void KitchenScene::BuildInterface() {
     Panel(this, 318, 72, 962, 2, theme::Gold, 0, 2);
     role_label_ = Text(this, "", 392, 52, 16, theme::Mist);
     held_label_ = Text(this, "", 392, 22, 19, theme::Gold);
-    network_label_ = Text(this, "", 416, 583, 15, Color::WHITE);
-    Panel(this, 353, mode_ == PlayMode::Solo ? 561 : 551, 126, mode_ == PlayMode::Solo ? 44 : 64, navy, 6, 2)->setOpacity(213);
+    network_label_ = Text(this, "", 416, 597, 15, Color::WHITE);
+    Panel(this, 353, mode_ == PlayMode::Solo ? 575 : 565, 126, mode_ == PlayMode::Solo ? 44 : 64, navy, 6, 2)->setOpacity(213);
     Panel(this, 462, 10, 2, 52, theme::Slate, 0, 2);
     Text(this, "Shift  冲刺", 1044, 49, 17, theme::Paper);
     Panel(this, 989, 19, 111, 10, theme::Slate, 4, 2);
@@ -588,6 +588,19 @@ void KitchenScene::RefreshPhaseOverlay() {
             if (!guest) modal_->addChild(Button::Create("开始营业", {659, 276}, {256, 64},
                 [this] { Send("start"); }, theme::Orange));
             modal_->addChild(Button::Create("返回菜单", {521, 174}, {238, 57}, back, theme::Slate));
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
+            if (!guest) {
+                // 入站规则需要管理员权限，游戏只负责拉起系统 UAC 提示，不静默改防火墙。
+                modal_->addChild(Button::Create("放行防火墙", {760, 174}, {188, 57}, [this] {
+                    if (AllowLanFirewall()) {
+                        Notify("已放行 TCP 47077，请让伙伴重试加入");
+                    } else {
+                        Notify("未能确认放行，请检查授权或运行包内的局域网脚本");
+                    }
+                }, theme::Lake));
+                Text(modal_, "仅在可信局域网需要时授权，限当前游戏与本地子网", 640, 231, 16, theme::Slate);
+            }
+#endif
         } else if (phase == Phase::Paused) {
             Text(modal_, "营业暂停", 640, 518, 40, theme::Blue);
             Text(modal_, "关卡、订单和加工计时均已暂停", 640, 435, 25);

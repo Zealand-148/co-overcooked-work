@@ -1,0 +1,4 @@
+PASS LAN join, host-selected menu, stations and order
+PASS brew tea, disconnect, restore paused seat and resume
+PASS serve restored drink, revenue 6, order removed
+PASS restart preserves menu, resets revenue and allows ready
