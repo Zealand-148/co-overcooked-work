@@ -57,6 +57,79 @@ float EdgeDistanceSquared(const Vec2& position, const Station& station) {
     return dx * dx + dy * dy;
 }
 
+// 按做一道菜实际用到的加工次数统计灶具工作量。递归只沿配方依赖向下。
+int CookerUses(Ingredient ingredient, StationType type, int depth = 0) {
+    if (depth > 32 || ingredient == Ingredient::None || ingredient == Ingredient::Burnt) return 0;
+    int uses = 0;
+    for (const Process& process : Processes()) {
+        if (process.output != ingredient) continue;
+        if (process.station == type) ++uses;
+        uses += CookerUses(process.first, type, depth + 1);
+        if (process.second != Ingredient::None) uses += CookerUses(process.second, type, depth + 1);
+    }
+    return uses;
+}
+
+// 平局时顺序靠前的灶具优先，保证同一份菜单总是生成同一套厨房。
+StationType PrimaryCooker(const std::vector<RecipeId>& menu) {
+    using T = StationType;
+    static constexpr T order[]{T::Stove, T::Wok, T::Fryer, T::Soup,
+                               T::Steamer, T::Oven, T::RiceCooker, T::Glaze, T::Brewer};
+    T best = T::Staging;
+    int best_uses = 0;
+    for (T type : order) {
+        int uses = 0;
+        for (RecipeId id : menu) {
+            for (const Item& food : RecipeBook::Get(id).required_foods)
+                uses += CookerUses(food.ingredient, type);
+        }
+        if (uses > best_uses) {
+            best_uses = uses;
+            best = type;
+        }
+    }
+    return best;
+}
+
+// 以五份均价为参考，取整到 5 元，保留两校区的原有目标上限。
+int TargetRevenueForMenu(const std::vector<RecipeId>& menu, int limit) {
+    int sum = 0;
+    for (RecipeId id : menu) sum += RecipeBook::Get(id).price;
+    const int count = static_cast<int>(menu.size());
+    return std::min(limit, 5 * ((sum + count / 2) / count));
+}
+
+// 只用原地图的空台补设备，不移动原料箱、通道、餐盘架和交接窗口。
+void AddExtraEquipment(KitchenLevel& level) {
+    using T = StationType;
+    auto count = [&](T type) {
+        return std::count_if(level.stations.begin(), level.stations.end(),
+                             [type](const Station& s) { return s.type == type; });
+    };
+    auto reserve = [&](int id, T type) {
+        for (auto& station : level.stations) {
+            if (station.id == id && station.type == T::Staging) {
+                station.type = type;
+                return;
+            }
+        }
+    };
+    const T primary = PrimaryCooker(level.order_sequence);
+    if (primary != T::Staging && count(primary) == 1) {
+        switch (primary) {
+            case T::Fryer: case T::Glaze: reserve(16, primary); break;
+            case T::Steamer: reserve(31, primary); break;
+            case T::RiceCooker: reserve(38, primary); break;
+            case T::Brewer: reserve(12, primary); break;
+            case T::Oven: reserve(23, primary); break;
+            default: reserve(13, primary); break;
+        }
+    }
+    // 有切配任务时再增设一块砧板。纯饮料、烘焙菜单保留空台。
+    if (count(T::CuttingBoard) == 2)
+        reserve(primary == T::Oven ? 13 : 23, T::CuttingBoard);
+}
+
 }  // namespace
 
 bool IsWalkable(const KitchenLevel& level, const Vec2& position, float clearance) {
@@ -333,6 +406,8 @@ KitchenLevel BuildLevel(LevelId id, const std::vector<RecipeId>& menu) {
             station.type = T::Staging;
         }
     }
+    AddExtraEquipment(level);
+    level.target_revenue = TargetRevenueForMenu(menu, level.target_revenue);
     return level;
 }
 

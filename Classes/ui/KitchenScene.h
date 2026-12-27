@@ -112,6 +112,7 @@ private:
     float route_timeout_{0};
     std::set<Key> keys_;
     Vec2 last_sent_direction_{Vec2::ZERO};
+    bool last_sent_sprint_{false};
     LanTransport transport_;
 };
 

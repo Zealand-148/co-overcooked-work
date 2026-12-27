@@ -28,7 +28,7 @@ def main():
         offset = int.from_bytes(data[60:64], "little")
         if data[offset:offset+6] != b"PE\x00\x00\x4c\x01":
             parser.error(f"{name} must be x86")
-    for asset in ("pixelchef.png", "devices.png", "dishes.png", "siping.png", "jiading.png",
+    for asset in ("pixelchef.png", "devices.png", "dishes.png", "single-plate.png", "siping.png", "jiading.png",
                   "canteen.png", "spring-floor.png", "autumn-floor.png", "README.txt"):
         files["Windows/Resources/" + asset] = ROOT / "Resources" / asset
     for source, prefix, glob in [("Resources/audio", "Windows/Resources/audio", "*.ogg"),

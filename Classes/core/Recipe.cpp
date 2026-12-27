@@ -148,6 +148,23 @@ bool RecipeBook::Fits(const Item& plate, RecipeId id) {
     return true;
 }
 
+PlateAction PlanPlateAction(const Item& hand, const Station& station,
+                            const std::vector<RecipeId>& menu) {
+    const bool counter = IsPlatform(station.type);
+    if (!station.item || station.IsProcessing()) return PlateAction::Reject;
+    const Item& other = *station.item;
+    if (hand.kind == other.kind) return counter ? PlateAction::Exchange : PlateAction::Reject;
+    const Item& plate = hand.kind == ItemKind::Plate ? hand : other;
+    const Item& food = hand.kind == ItemKind::Food ? hand : other;
+    if (plate.foods.size() >= kPlateCapacity) return PlateAction::Reject;
+    Item candidate = plate;
+    candidate.foods.push_back(food);
+    if (std::any_of(menu.begin(), menu.end(), [&](RecipeId id) { return RecipeBook::Fits(candidate, id); }))
+        return PlateAction::Merge;
+    // 加工设备只允许盛出可入盘的成品，不能把空盘留在机器里。
+    return counter && plate.foods.empty() ? PlateAction::Exchange : PlateAction::Reject;
+}
+
 bool RecipeBook::Matches(const Item& plate, RecipeId id) {
     if (plate.kind == ItemKind::Food) return id == R::MilkTea && plate.ingredient == I::MilkTea;
     return plate.foods.size() == Get(id).required_foods.size() && Fits(plate, id);

@@ -67,12 +67,8 @@ void MainScene::BuildMenu() {
         cards_[i] = card;
         Icon(card, RecipeIcon(dish.id), 55, 48, 80);
         Text(card, campus + "  ·  " + level.name, 110, 73, 24, Color::WHITE, TextHAlignment::LEFT)->enableBold();
-        const std::string detail = std::to_string(static_cast<int>(level.duration_seconds)) + " 秒   /   " +
-            std::to_string(level.target_revenue) + " 元   /   " + std::to_string(level.max_orders) + " 单   /   " +
-            std::to_string(level.order_sequence.size()) + " 款可选";
-        Text(card, detail, 110, 46, 18, theme::Mist, TextHAlignment::LEFT);
-        const auto task = level.mission_name + "    " + dish.name + "  +" + std::to_string(kMissionBonus) + " 元";
-        FitText(Text(card, task, 110, 19, 19, Color(255, 229, 160), TextHAlignment::LEFT), 350.f);
+        details_[i] = Text(card, "", 110, 46, 18, theme::Mist, TextHAlignment::LEFT);
+        tasks_[i] = Text(card, "", 110, 19, 19, Color(255, 229, 160), TextHAlignment::LEFT);
         markers_[i] = Text(card, "", 434, 71, 19, theme::Gold);
     };
     make_card(LevelId::SunnyKitchen, 0, 395, "四平路");
@@ -80,6 +76,7 @@ void MainScene::BuildMenu() {
     for (int i = 0; i < 2; ++i) {
         const auto full = CampusMenu(i == 0 ? LevelId::SunnyKitchen : LevelId::IslandKitchen);
         menus_[i].assign(full.begin(), full.begin() + 4);
+        RefreshCard(i);
     }
     menu_button_ = Button::Create("", {40, 221}, {480, 56}, [this] { ShowMenuDialog(); }, theme::Lake);
     ticket->addChild(menu_button_);
@@ -94,11 +91,28 @@ void MainScene::BuildMenu() {
     Text(ticket, "双人模式需连接同一局域网 · 今日菜单可选 1–4 道", 280, 25, 16, theme::Slate);
 }
 
+void MainScene::RefreshCard(int index) {
+    const auto campus = index == 0 ? LevelId::SunnyKitchen : LevelId::IslandKitchen;
+    const auto& menu = menus_[index];
+    const auto level = BuildLevel(campus, menu);
+    details_[index]->setString(std::to_string(static_cast<int>(level.duration_seconds)) + " 秒   /   " +
+        std::to_string(level.target_revenue) + " 元   /   " + std::to_string(level.max_orders) + " 单   /   " +
+        std::to_string(CampusMenu(campus).size()) + " 款可选");
+    const bool offered = std::find(menu.begin(), menu.end(), level.mission_recipe) != menu.end();
+    const auto& dish = RecipeBook::Get(level.mission_recipe);
+    tasks_[index]->setString(offered ? level.mission_name + "    " + dish.name + "  +" +
+        std::to_string(kMissionBonus) + " 元" : "选入" + dish.name + "可开启校园任务");
+    FitText(tasks_[index], 350.f);
+}
+
 void MainScene::SelectLevel(LevelId level) {
     selected_ = level;
     scenery_->removeAllChildren();
     Poster(scenery_, level);
-    note_->setString("“" + BuildLevel(level).mission_note + "”");
+    const auto& menu = menus_[SelectedIndex()];
+    const auto selected = BuildLevel(level, menu);
+    const bool offered = std::find(menu.begin(), menu.end(), selected.mission_recipe) != menu.end();
+    note_->setString(offered ? "“" + selected.mission_note + "”" : "本局未开启校园任务");
     FitText(note_, 355);
     const bool spring = level == LevelId::SunnyKitchen;
     for (int i = 0; i < 2; ++i) {
@@ -139,7 +153,9 @@ void MainScene::BuildMenuDialog(std::vector<RecipeId> draft) {
     Ticket(dialog, 190, 88, 900, 570);
     Text(dialog, spring ? "选择今日菜单 · 四平路学苑食堂" : "选择今日菜单 · 嘉定秋谷苑",
          640, 610, 34, theme::Blue)->enableBold();
-    Text(dialog, "从校区菜单中选 1–4 道；未选中的菜箱、灶台和餐盘架会变成普通备料台", 640, 562, 19, theme::Slate);
+    const auto preview = BuildLevel(selected_, draft);
+    Text(dialog, "目标 " + std::to_string(preview.target_revenue) +
+         " 元  ·  按菜单增配常用设备，空余台面均可装盘", 640, 562, 19, theme::Lake);
     auto* feedback = Text(dialog, "已选 " + std::to_string(draft.size()) + " / 4 道 · 至少 1 道，最多 4 道",
                           640, 524, 20, theme::Ink);
     for (size_t i = 0; i < campus.size(); ++i) {
@@ -180,8 +196,9 @@ void MainScene::BuildMenuDialog(std::vector<RecipeId> draft) {
         dialog->addChild(chip);
     }
     dialog->addChild(Button::Create("确认菜单", {430, 150}, {210, 58}, [this, draft] {
-        menus_[static_cast<size_t>(SelectedIndex())] = draft;
-        if (menu_button_) menu_button_->SetText(MenuSummary());
+        menus_[SelectedIndex()] = draft;
+        RefreshCard(SelectedIndex());
+        SelectLevel(selected_);
         if (menu_dialog_) {
             menu_dialog_->removeFromParent();
             menu_dialog_ = nullptr;
@@ -253,7 +270,7 @@ void ShowRecipeBook(Node* parent) {
     Text(help, "窗口接单  ·  今日菜单", 640, 639, 34, theme::Blue)->enableBold();
     Text(help, "空手靠近左侧顾客，按 E 或空格接单。餐票上墙后开始计时，送到出餐口收款。", 640, 589, 22);
     Text(help, "炒锅凑齐两样才开火。蒸笼保温，电饭煲一锅三份。锅边红条耗尽会烧焦。", 640, 552, 20);
-    Text(help, "每局自选 1–4 道组成今日菜单；未用到的设备会变成备料台。奶茶可直接交付，其他菜需装盘。", 640, 521, 18, theme::Lake);
+    Text(help, "每局自选 1–4 道。备料台和加号台都能装盘。单点奶茶可直接交付。", 640, 521, 18, theme::Lake);
     const auto spring = BuildLevel(LevelId::SunnyKitchen).order_sequence;
     const auto autumn = BuildLevel(LevelId::IslandKitchen).order_sequence;
     for (int i = 0; i < 12; ++i) {

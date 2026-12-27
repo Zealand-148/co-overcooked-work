@@ -34,6 +34,11 @@ Ingredient MissingInput(StationType station, Ingredient first);
 Ingredient Supply(StationType station);
 bool ValidBatch(const Station& station);
 
+// 两个槽位都有物品时，交互按钮和房主使用同一套判定。
+enum class PlateAction { Merge, Exchange, Reject };
+PlateAction PlanPlateAction(const Item& hand, const Station& station,
+                            const std::vector<RecipeId>& menu);
+
 // 无需持有对局状态。不同房间可共享只读菜谱，菜单与收款也使用同一份数据。
 class RecipeBook {
 public:

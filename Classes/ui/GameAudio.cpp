@@ -146,11 +146,11 @@ void GameAudio::PlayEvent(const std::string& event) {
         PlayAction(kServe, 0.52F);
     } else if (has("已合并食材")) {
         PlayAction(kPlate, 0.40F);
-    } else if (has("取走装盘台上的物品") || has("物品已放到装盘台")) {
-        PlayAction(kPlate, 0.34F);
     } else if (has("开始调饮") || has("已暂存") || has("已放回") || has("已归还") || has("交换物品")) {
         PlayAction(kPlace, 0.32F);
-    } else if (has("从备料台取回") || has("接到订单")) {
+    } else if (has("已将物品放到平台")) {
+        PlayAction(kPlace, 0.32F);
+    } else if (has("从平台取回物品") || has("接到订单")) {
         PlayAction(kPickup, 0.34F);
     } else if (has("取出一个空餐盘")) {
         PlayAction(kPlate, 0.32F);

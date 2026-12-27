@@ -17,6 +17,7 @@ public:
 private:
     void BuildMenu();
     void SelectLevel(LevelId level);
+    void RefreshCard(int index);
     void ShowMenuDialog();
     void BuildMenuDialog(std::vector<RecipeId> draft);
     std::string MenuSummary() const;
@@ -29,6 +30,8 @@ private:
     cocos2d::Node* scenery_{nullptr};
     cocos2d::Label* note_{nullptr};
     std::array<Button*, 2> cards_{};
+    std::array<cocos2d::Label*, 2> details_{};
+    std::array<cocos2d::Label*, 2> tasks_{};
     std::array<cocos2d::Label*, 2> markers_{};
     Button* menu_button_{nullptr};
     cocos2d::Node* menu_dialog_{nullptr};

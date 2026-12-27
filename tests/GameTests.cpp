@@ -499,11 +499,13 @@ void TestProtocolAndRoomConcurrency() {
 
     // 玩家下标、碰撞盒、计时器都直接驱动界面，应在反序列化阶段拒绝失真的快照。
     const Json baseline = SnapshotToJson(session, 4);
-    Check(kProtocolVersion == 5 && !snapshot.mission_completed &&
+    Check(kProtocolVersion == 7 && !snapshot.mission_completed &&
           snapshot.orders.at(1).recipe == RecipeId::SweetRibs,
-          "Protocol five must carry campus dishes, daily menu and a pending mission");
+          "Protocol seven must carry campus dishes, daily menu and a pending mission");
     CheckInvalid([] { DecodeMessage(R"({"protocol":2,"type":"join"})"); }, "V2 cannot infer new counters");
     CheckInvalid([] { DecodeMessage(R"({"protocol":3,"type":"join"})"); }, "V3 cannot interpret orders");
+    CheckInvalid([] { DecodeMessage(R"({"protocol":5,"type":"join"})"); }, "Reject old island layouts");
+    CheckInvalid([] { DecodeMessage(R"({"protocol":6,"type":"join"})"); }, "Reject ring layouts");
     CheckInvalid([] { DecodeMessage(R"({"protocol":4,"type":"join"})"); }, "V4 cannot infer the daily menu");
     for (const auto& key : {"second","portions","elapsed"}) {
         Json invalid = baseline;
@@ -711,7 +713,7 @@ void TestHandoffAndPlating() {
     Check(use(1, 5).accepted && !guest, "Guest starts chopping");
     Check(use(0, 2).accepted && !use(0, 5).accepted && host && host->ingredient == Ingredient::Greens,
           "Occupied board must leave the second ingredient in hand");
-    Check(use(0, 13).accepted && !host, "Occupied board has a nearby buffer");
+    Check(use(0, 15).accepted && !host, "Occupied board has a nearby buffer");
     Advance(session, kCutSeconds);
     Check(use(1, 5).accepted && guest && guest->ingredient == Ingredient::Tenderized, "Chopped item retains state");
     Check(!use(1, 1).accepted && guest && guest->ingredient == Ingredient::Tenderized, "Do not return cut food to the raw supply");
@@ -727,6 +729,88 @@ void TestHandoffAndPlating() {
     Check(use(0, 16).accepted && use(1, 16).accepted && guest &&
           RecipeBook::Matches(*guest, RecipeId::BraisedChop), "Plated dish survives handoff");
     Check(use(1, 9).accepted && !guest && session.revenue() == 12, "Teammate can serve exactly once");
+}
+
+// 空盘可与暂存的生料交换，不能被交换到加工设备内部。
+void TestPlateAtProcessor() {
+    for (int id : {5, 6, 24}) {
+        GameSession session(LevelId::SunnyKitchen, 1,
+                            {RecipeId::BraisedChop, RecipeId::TomatoEgg});
+        session.StartGame(0);
+        Use(session, id == 24 ? 34 : 1);
+        Use(session, 5);
+        Advance(session, kCutSeconds + .1f);
+        if (id != 5) {
+            Use(session, 5);
+            Use(session, id);
+            if (id == 6) Advance(session, kBurnSeconds + .1f);
+        }
+        Use(session, 4);
+        Check(FollowRoute(session, id), "Reach processor with a clean plate");
+        const Json before = SnapshotToJson(session, 1);
+        const auto result = session.Interact(0);
+        Check(!result.accepted && result.code == RejectCode::WrongRecipe,
+              "Reject plating unfinished food, burnt food or a wok missing its second input");
+        const Json after = SnapshotToJson(session, 1);
+        Check(before == after, "Rejection must preserve hand, station and timer");
+        SnapshotFromJson(after);
+    }
+}
+
+void TestIslandMenusAndPlatforms() {
+    using T = StationType;
+    using R = RecipeId;
+    using I = Ingredient;
+    int combinations = 0;
+    for (LevelId campus : {LevelId::SunnyKitchen, LevelId::IslandKitchen}) {
+        const auto all = CampusMenu(campus);
+        const auto baseline = BuildLevel(campus);
+        for (unsigned mask = 1; mask < (1u << all.size()); ++mask) {
+            std::vector<R> menu;
+            for (size_t i = 0; i < all.size(); ++i)
+                if (mask & (1u << i)) menu.push_back(all[i]);
+            if (menu.size() > 4) continue;
+            ++combinations;
+            const auto level = BuildLevel(campus, menu);
+            const auto count = [&](T type) {
+                return std::count_if(level.stations.begin(), level.stations.end(),
+                                     [type](const Station& s) { return s.type == type; });
+            };
+            const auto required = RequiredStationTypes(menu);
+            const bool complete = std::all_of(required.begin(), required.end(),
+                                              [&](T type) { return count(type) > 0; });
+            const bool layout = std::equal(level.stations.begin(), level.stations.end(),
+                baseline.stations.begin(), baseline.stations.end(), [](const Station& a, const Station& b) {
+                    return a.id == b.id && a.center.x == b.center.x && a.center.y == b.center.y &&
+                           a.half_size.x == b.half_size.x && a.half_size.y == b.half_size.y;
+                });
+            const auto snapshot = SnapshotFromJson(SnapshotToJson(GameSession(campus, 1, menu), 1));
+            const bool chop = std::find(required.begin(), required.end(), T::CuttingBoard) != required.end();
+            Check(complete && layout && count(T::CuttingBoard) == (chop ? 3 : 0) &&
+                  snapshot.target_revenue == level.target_revenue && snapshot.menu == menu,
+                  "Incomplete kitchen or changed island geometry: " + level.name + " #" + std::to_string(mask));
+            if (mask == 15) {
+                const bool spring = campus == LevelId::SunnyKitchen;
+                Check(level.target_revenue == (spring ? 40 : 55) &&
+                      count(spring ? T::Stove : T::Fryer) == 2, "Default revenue and paired cooker");
+            }
+        }
+    }
+    Check(combinations == 218, "All 56 Siping and 162 Jiading menus");
+    for (T type : {T::Assembly, T::Staging}) {
+        Station s;
+        s.type = type;
+        s.item = Item::Food(I::PorkChop);
+        Item plate = Item::Plate();
+        Check(PlanPlateAction(plate, s, {R::BraisedChop}) == PlateAction::Exchange,
+              "A clean plate and raw ingredient exchange on either platform");
+        s.item = Item::Food(I::CookedChop);
+        Check(PlanPlateAction(plate, s, {R::BraisedChop}) == PlateAction::Merge,
+              "Both surfaces support serving a cooked chop");
+        plate.foods.push_back(*s.item);
+        Check(PlanPlateAction(plate, s, {R::BraisedChop}) == PlateAction::Reject,
+              "No duplicate ingredients on either surface");
+    }
 }
 
 void TestProcessEdges() {
@@ -959,8 +1043,10 @@ void TestDailyMenuAndDynamicKitchen() {
           "Removed appliances must add to the visible staging counters");
 
     const auto milk_only = BuildLevel(LevelId::SunnyKitchen, {RecipeId::MilkTea});
+    Check(milk_only.target_revenue == 30 && only_chop.target_revenue == 40,
+          "Single dish target is capped by the campus goal");
     Check(count_type(milk_only, StationType::TeaSource) == 1 &&
-          count_type(milk_only, StationType::Brewer) == 1 &&
+          count_type(milk_only, StationType::Brewer) == 2 &&
           count_type(milk_only, StationType::PlateSource) == 0 &&
           count_type(milk_only, StationType::Assembly) == 0 &&
           count_type(milk_only, StationType::CuttingBoard) == 0 &&
@@ -975,7 +1061,7 @@ void TestDailyMenuAndDynamicKitchen() {
           count_type(island_four, StationType::RibSource) == 1 &&
           count_type(island_four, StationType::DoughSource) == 1 &&
           count_type(island_four, StationType::GreensSource) == 1 &&
-          count_type(island_four, StationType::Fryer) == 1 &&
+          count_type(island_four, StationType::Fryer) == 2 &&
           count_type(island_four, StationType::Glaze) == 1 &&
           count_type(island_four, StationType::Seasoning) == 1 &&
           count_type(island_four, StationType::Soup) == 1 &&
@@ -1021,7 +1107,7 @@ void TestDailyMenuAndDynamicKitchen() {
     Use(mission_session, 19);
     Json baseline = SnapshotToJson(mission_session, 4);
     Check(baseline["menu"].size() == 1 && baseline["menu"][0] == static_cast<int>(RecipeId::BraisedChop),
-          "Protocol five writes the daily menu into snapshots");
+          "Protocol seven writes the daily menu into snapshots");
     Check(SnapshotFromJson(baseline).menu == std::vector<RecipeId>{RecipeId::BraisedChop},
           "A reduced daily menu survives a protocol round trip");
     Json forged_mission = baseline;
@@ -1035,7 +1121,7 @@ void TestDailyMenuAndDynamicKitchen() {
                  "An order outside the selected daily menu must be rejected");
     Json missing_menu = baseline;
     missing_menu.erase("menu");
-    CheckInvalid([&] { SnapshotFromJson(missing_menu); }, "Protocol five requires the daily menu field");
+    CheckInvalid([&] { SnapshotFromJson(missing_menu); }, "Protocol seven requires the daily menu field");
     Json bad_menu = baseline;
     bad_menu["menu"] = std::vector<int>{};
     CheckInvalid([&] { SnapshotFromJson(bad_menu); }, "A snapshot cannot carry an empty menu");
@@ -1211,6 +1297,8 @@ int main() {
         {"Four facings, sprint, recovery and collision", TestChefMovement},
         {"Two-chef handoff, exchange, returns and direct plating", TestHandoffAndPlating},
         {"Bakery, drinks and two-chef Jiading meals", TestBakery},
+        {"Clean plate cannot enter a processor", TestPlateAtProcessor},
+        {"All 218 menus, island geometry and platform actions", TestIslandMenusAndPlatforms},
         {"Process rules, partial plates and overcooking", TestProcessEdges},
         {"Order sequence cycling", TestOrderSequenceCycles},
         {"Protocol and concurrency", TestProtocolAndRoomConcurrency},

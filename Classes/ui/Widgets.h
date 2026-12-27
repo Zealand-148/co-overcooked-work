@@ -23,7 +23,7 @@ enum class Art {
     TomatoEgg, SeaweedWing, GlazedRibs, SoyEgg, RicePortion, Blanched, BeatenEgg,
     Pork, Greens, Dough, Tomato, Egg, Wing, Ribs, Mince, Rice, Tea,
     Board, Mixer, Stove, Soup, Wok, Cooker, Fryer, Glaze, Steamer, Seasoning, Oven,
-    Brewer, Register, Plates, Bin, Bell, Blossom, Ginkgo
+    Brewer, Register, Plates, Bin, Bell, Blossom, Ginkgo, SinglePlate
 };
 
 Art RecipeIcon(RecipeId id);

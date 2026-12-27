@@ -177,7 +177,10 @@ void CheckFullscreenJoin() {
     room.Apply(0,{"move",3,-1,-.26f});
     for (int i=0; i<38; ++i) room.Tick(kFixedStep);
     room.Apply(0,{"move",4,0,0});
-    for (int i=0; i<3; ++i) room.Apply(0,{"interact",static_cast<uint64_t>(5+i)});
+    for (int i=0; i<3; ++i) {
+        if (!room.Apply(0,{"interact",static_cast<uint64_t>(5+i)}).accepted)
+            throw std::runtime_error("Fullscreen host could not take a customer order");
+    }
     room.Apply(0,{"move",8,1,-.03f});
     for (int i=0; i<22; ++i) room.Tick(kFixedStep);
     room.Apply(0,{"move",9,0,0});
@@ -267,6 +270,7 @@ void CheckLanPair(const std::string& role, std::ostream& log) {
     if (!kitchen::ui::IsValidIpv4(ip) || ip.rfind("127.", 0) == 0)
         throw std::runtime_error("A non-loopback LAN adapter is required");
     level = kitchen::BuildLevel(kitchen::LevelId::SunnyKitchen, {kitchen::RecipeId::MilkTea});
+    const std::string target = " / ¥" + std::to_string(level.target_revenue);
     auto operate = [](int station, const std::string& action) {
         TouchStation(station);
         AwaitLabel(action);
@@ -278,6 +282,8 @@ void CheckLanPair(const std::string& role, std::ostream& log) {
         Tap(428,344); Tap(836,406);
         Tap(535,179);
         Expect("今日菜单 1/4：奶茶");
+        Expect("180 秒   /   30 元   /   3 单   /   6 款可选");
+        Expect("本局未开启校园任务");
         Tap(1125,182);
         AwaitLabel("伙伴输入 " + ip + " 加入", true);
         log << "PASS host lobby listening on LAN port 47077" << std::endl;
@@ -294,7 +300,7 @@ void CheckLanPair(const std::string& role, std::ostream& log) {
         log << "PASS pause from peer, disconnect and rejoin" << std::endl;
         // 由伙伴恢复营业，验证其重连后仍有操作权限。
         AwaitLabel("暂停");
-        AwaitLabel("¥6 / ¥40");
+        AwaitLabel("¥6" + target);
         Expect("左侧窗口接单");
         Picture("pair-host.png");
         log << "PASS one sale on host, revenue 6, order removed" << std::endl;
@@ -340,14 +346,14 @@ void CheckLanPair(const std::string& role, std::ostream& log) {
         AwaitLabel("暂停");
         log << "PASS brew tea, disconnect, restore paused seat and resume" << std::endl;
         operate(9, "出餐");
-        AwaitLabel("¥6 / ¥40");
+        AwaitLabel("¥6" + target);
         Expect("左侧窗口接单");
         Picture("pair-guest.png");
         log << "PASS serve restored drink, revenue 6, order removed" << std::endl;
         KeyTap(Key::KEY_P);
         AwaitLabel("学苑食堂  ·  双人备餐");
         Expect("今日菜单 · 1 道");
-        Expect("¥0 / ¥40");
+        Expect("¥0" + target);
         Tap(640,305);
         AwaitLabel("取消准备");
         log << "PASS restart preserves menu, resets revenue and allows ready" << std::endl;
@@ -547,7 +553,8 @@ int RunSceneTests(AppDelegate& app) {
         log << "PASS tomato and egg stir fry" << std::endl;
         At(36,"取大米"); At(37,"蒸饭");
         At(2,"取青菜"); Make(5,"切菜",2.5f); Make(14,"烫菜",3);
-        At(10,"放下"); At(17,"取餐盘"); At(10,"合并装盘");
+        At(15,"暂存"); At(17,"取餐盘"); At(15,"合并装盘");
+        log << "PASS assemble food on the wooden island counter" << std::endl;
         At(37,"直接装盘"); Expect("剩 2 份饭"); Expect("校友套餐 2/3");
         Picture("rice.png");
         At(10,"放下");
@@ -568,7 +575,9 @@ int RunSceneTests(AppDelegate& app) {
         At(1,"取大排"); Expect("放回原箱");
         KeyTap(Key::KEY_E); Expect("空手");
         KeyTap(Key::KEY_E); At(15,"暂存"); Expect("取回");
+        Press(Key::KEY_SHIFT, true);
         At(2,"取青菜"); At(15,"交换"); Expect("大排");
+        Press(Key::KEY_SHIFT, false);
         Picture("handoff.png");
         log << "PASS revenue, restart, staging and exchange" << std::endl;
         Director::getInstance()->end();

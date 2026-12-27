@@ -30,10 +30,22 @@ cocos2d::Rect Tile(int index) {
 
 void UpdateIcon(Node* slot, int& cached, const std::optional<Item>& item, bool held = false) {
     const int art = item ? int(ItemIcon(*item)) : -1;
-    if (cached == art) return;
-    cached = art;
+    // 半成品也要显示已放入的食材，换料时即使盘子底图相同也要重绘。
+    int key = art;
+    if (item && art == int(Art::SinglePlate)) {
+        for (const auto& food : item->foods)
+            key = key * (int(Ingredient::None) + 1) + int(food.ingredient) + 1;
+    }
+    if (cached == key) return;
+    cached = key;
     slot->removeAllChildren();
-    if (item) Icon(slot, Art(art), 0, 0, held ? 45.f : 51.f);
+    if (!item) return;
+    Icon(slot, Art(art), 0, 0, held ? 45.f : 51.f);
+    if (art == int(Art::SinglePlate) && !item->foods.empty()) {
+        const float middle = (item->foods.size() - 1) * .5f;
+        for (size_t i = 0; i < item->foods.size(); ++i)
+            Icon(slot, ItemIcon(item->foods[i]), (float(i) - middle) * 15, 1, 23.f, 4);
+    }
 }
 
 // 红木柜体、金属包边和不同材质的工作面。中心格留给真实物品或设备。
@@ -200,6 +212,7 @@ void KitchenBoard::Build(const GameSnapshot& state) {
 
 void KitchenBoard::UpdateCounter(Counter& c, const Station& s, bool selected) {
     c.selection->setVisible(selected);
+    c.plaque->setVisible(s.type != StationType::Staging || selected);
     UpdateIcon(c.cargo,c.contents,s.item);
     c.progress->clear();
     c.status->setVisible(s.item.has_value());
@@ -276,7 +289,8 @@ void KitchenBoard::UpdateChef(Chef& view, const Player& player, bool local, bool
 // 左上角展示本局选定的今日菜单；下一位的请求放在手边，已接订单才上小票墙。
 void KitchenBoard::DrawQueue() {
     students_->removeAllChildren();
-    Text(students_, "今日菜单 · " + std::to_string(menu_.size()) + " 道", 164, 594, 15, ink)->enableBold();
+    Panel(students_, 100, 583, 128, 20, cream, 5);
+    Text(students_, "今日菜单 · " + std::to_string(menu_.size()) + " 道", 164, 593, 15, ink)->enableBold();
     for (size_t i=0; i<menu_.size(); ++i) {
         const auto& dish = RecipeBook::Get(menu_[i]);
         const float y = 565.f - 37.f * static_cast<float>(i);

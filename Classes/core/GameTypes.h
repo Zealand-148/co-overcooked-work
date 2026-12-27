@@ -12,8 +12,8 @@
 namespace kitchen {
 
 // 规则层用世界坐标和秒描述运动，不依赖 Cocos 屏幕尺寸。
-// v4 以整元结算，同步排队序号、新食材和工位。
-constexpr int kProtocolVersion = 5;
+// v7 沿用中岛布局，加入通用平台和按菜单分配的设备。与环形测试版 v6 的快照不兼容。
+constexpr int kProtocolVersion = 7;
 constexpr uint16_t kDefaultPort = 47077;
 constexpr float kFixedStep = 1.0F / 30.0F;
 constexpr float kPlayerRadius = 18.0F;
@@ -83,6 +83,11 @@ enum class StationType {
     TomatoSource, EggSource, RiceSource, WingSource, RibSource, MinceSource,
     Mixer, Soup, Wok, RiceCooker, Fryer, Glaze, Steamer, Seasoning,
 };
+// 木色备料台和绿色加号台保留各自的外观，共用取放与合盘规则。
+inline bool IsPlatform(StationType type) {
+    return type == StationType::Staging || type == StationType::Assembly;
+}
+
 // 与厨师图集的列顺序一致。位移归零时保留上一次的朝向。
 enum class Facing { Down, Right, Up, Left };
 // 每个枚举是一个可拿起的物品形态，避免三组独立标志产生“生的熟面”等无效组合。
