@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <vector>
 #include "ui/Widgets.h"
 
 namespace kitchen::ui {
@@ -16,14 +17,21 @@ public:
 private:
     void BuildMenu();
     void SelectLevel(LevelId level);
+    void ShowMenuDialog();
+    void BuildMenuDialog(std::vector<RecipeId> draft);
+    std::string MenuSummary() const;
+    int SelectedIndex() const { return selected_ == LevelId::SunnyKitchen ? 0 : 1; }
     void ShowJoinDialog();
     void Start(bool coop);
 
     LevelId selected_{LevelId::SunnyKitchen};
+    std::array<std::vector<RecipeId>, 2> menus_;
     cocos2d::Node* scenery_{nullptr};
     cocos2d::Label* note_{nullptr};
     std::array<Button*, 2> cards_{};
     std::array<cocos2d::Label*, 2> markers_{};
+    Button* menu_button_{nullptr};
+    cocos2d::Node* menu_dialog_{nullptr};
 };
 
 }  // namespace kitchen::ui

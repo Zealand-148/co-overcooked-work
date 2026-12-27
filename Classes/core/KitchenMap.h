@@ -4,8 +4,18 @@
 
 namespace kitchen {
 
+// 校区的完整候选菜单。BuildLevel(id) 使用完整菜单，保持存档、测试和旧调用兼容。
+std::vector<RecipeId> CampusMenu(LevelId id);
+// 今日菜单要求 1–4 道、互不重复，且全部属于该校区。
+bool ValidDailyMenu(LevelId id, const std::vector<RecipeId>& menu);
+
+// 仅供所选菜品使用的原料箱、加工设备与装盘工位。结构工位不在结果中。
+std::vector<StationType> RequiredStationTypes(const std::vector<RecipeId>& menu);
+
 // 按标识构造关卡初始数据。非法标识抛出 std::invalid_argument，不会静默切换地图。
 KitchenLevel BuildLevel(LevelId id);
+// 当日未使用的原料箱、加工设备和装盘工位会变成普通备料台，位置与碰撞范围不变。
+KitchenLevel BuildLevel(LevelId id, const std::vector<RecipeId>& menu);
 
 // 玩家中心能否站在该位置。实际移动使用默认碰撞半径，寻路可额外预留转角空间。
 bool IsWalkable(const KitchenLevel& level, const Vec2& position, float clearance = 0.0F);

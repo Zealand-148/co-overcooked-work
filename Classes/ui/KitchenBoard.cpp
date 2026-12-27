@@ -130,8 +130,8 @@ void KitchenBoard::Build(const GameSnapshot& state) {
     root_->removeAllChildren();
     slips_->removeAllChildren();
     level_ = state.level_id;
-    auto level = BuildLevel(state.level_id);
-    menu_ = level.order_sequence;
+    auto level = BuildLevel(state.level_id, state.menu);
+    menu_ = state.menu;
     capacity_ = level.max_orders;
     queue_number_ = 0;
     last_revenue_ = state.revenue;
@@ -273,14 +273,16 @@ void KitchenBoard::UpdateChef(Chef& view, const Player& player, bool local, bool
     }
 }
 
-// 顾客与厨房共享窗口。下一位的请求放在手边，上墙的小票只来自已接订单。
+// 左上角展示本局选定的今日菜单；下一位的请求放在手边，已接订单才上小票墙。
 void KitchenBoard::DrawQueue() {
     students_->removeAllChildren();
-    for (int i=0; i<4; ++i) {
-        const auto& dish = RecipeBook::Get(menu_[(queue_number_-1+i)%menu_.size()]);
-        const float y = 580.f - 42*i;
-        if (i==0) Panel(students_,46,y-19,237,38,Color(255,218,153),5);
-        if (i<3) Panel(students_,47,y-21,235,1,Color(214,151,102),0);
+    Text(students_, "今日菜单 · " + std::to_string(menu_.size()) + " 道", 164, 608, 15, ink)->enableBold();
+    for (size_t i=0; i<menu_.size(); ++i) {
+        const auto& dish = RecipeBook::Get(menu_[i]);
+        const float y = 575.f - 42.f * static_cast<float>(i);
+        Panel(students_,46,y-18,237,38,Color(255,241,207),6);
+        Panel(students_,48,y-16,233,34,Color(255,250,232),4);
+        if (i + 1 < menu_.size()) Panel(students_,52,y-22,225,1,Color(214,151,102),0);
         Icon(students_,RecipeIcon(dish.id),76,y,45);
         Text(students_,dish.name,107,y,19,ink,TextHAlignment::LEFT)->enableBold();
         Text(students_,std::to_string(dish.price)+"元",271,y,18,ruby,TextHAlignment::RIGHT)->enableBold();
@@ -352,7 +354,7 @@ void KitchenBoard::UpdateOrders(const GameSnapshot& state) {
 }
 
 void KitchenBoard::Render(const GameSnapshot& state, int player_id, const Station* nearest) {
-    if (level_ != state.level_id || chefs_.size() != state.players.size() ||
+    if (level_ != state.level_id || menu_ != state.menu || chefs_.size() != state.players.size() ||
         counters_.size() != state.stations.size()) Build(state);
     for (size_t i = 0; i < state.stations.size(); ++i) {
         const Station& station = state.stations[i];

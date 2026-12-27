@@ -22,7 +22,8 @@ struct JoinDecision {
 // 只按值返回快照，调用方无需持锁绘制或发送，也不会保存失效的内部引用。
 class RoomController {
 public:
-    RoomController(LevelId level_id, bool coop);
+    // menu 为空沿用该校区完整菜单；非空时是 1–4 道自选今日菜单。
+    RoomController(LevelId level_id, bool coop, const std::vector<RecipeId>& menu = {});
 
     JoinDecision Join(const std::string& name, const std::string& token);
     void MarkConnected(int player_id, bool connected);

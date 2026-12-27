@@ -27,8 +27,9 @@ ActionResult ActionResult::Reject(RejectCode code_value, std::string message_val
 }
 
 // 构造时只生成一次地图。明确限制席位数，保证每个玩家都有合法出生点。
-GameSession::GameSession(LevelId level_id, int player_count)
-    : level_(BuildLevel(level_id)), player_count_(std::clamp(player_count, 1, 2)) {
+GameSession::GameSession(LevelId level_id, int player_count, const std::vector<RecipeId>& menu)
+    : level_(menu.empty() ? BuildLevel(level_id) : BuildLevel(level_id, menu)),
+      player_count_(std::clamp(player_count, 1, 2)) {
     Reset();
 }
 

@@ -1,7 +1,11 @@
 #include "KitchenMap.h"
 
+#include <algorithm>
+#include <functional>
 #include <queue>
 #include <stdexcept>
+
+#include "Recipe.h"
 
 namespace kitchen {
 
@@ -190,9 +194,84 @@ bool Item::IsBurnt() const {
     });
 }
 
+std::vector<RecipeId> CampusMenu(LevelId id) {
+    using R = RecipeId;
+    if (id == LevelId::SunnyKitchen) {
+        return {R::BraisedChop, R::TomatoEgg, R::AlumniCombo, R::OilNoodles, R::MilkTea, R::Toast};
+    }
+    if (id == LevelId::IslandKitchen) {
+        return {R::SeaweedWing, R::SweetRibs, R::NanchangNoodles, R::SoyEgg,
+                R::MilkTea, R::Toast, R::TeaSet, R::ChopBun};
+    }
+    throw std::invalid_argument("Unknown kitchen level");
+}
+
+bool ValidDailyMenu(LevelId id, const std::vector<RecipeId>& menu) {
+    if (menu.empty()) return false;
+    std::vector<RecipeId> campus;
+    try {
+        campus = CampusMenu(id);
+    } catch (const std::invalid_argument&) {
+        return false;
+    }
+    for (size_t i = 0; i < menu.size(); ++i) {
+        if (std::find(campus.begin(), campus.end(), menu[i]) == campus.end()) return false;
+        if (std::find(menu.begin(), menu.begin() + i, menu[i]) != menu.begin() + i) return false;
+    }
+    // 自选菜单为 1–4 道。未指定菜单的规则测试与旧调用沿用完整校区菜单。
+    return menu.size() <= 4 || menu.size() == campus.size();
+}
+
+std::vector<StationType> RequiredStationTypes(const std::vector<RecipeId>& menu) {
+    std::vector<StationType> required;
+    auto add = [&required](StationType type) {
+        if (std::find(required.begin(), required.end(), type) == required.end()) required.push_back(type);
+    };
+    std::vector<Ingredient> visited;
+    std::function<void(Ingredient)> need = [&](Ingredient ingredient) {
+        if (ingredient == Ingredient::None || ingredient == Ingredient::Burnt) return;
+        if (std::find(visited.begin(), visited.end(), ingredient) != visited.end()) return;
+        visited.push_back(ingredient);
+        bool produced = false;
+        for (const Process& process : Processes()) {
+            if (process.output != ingredient) continue;
+            produced = true;
+            add(process.station);
+            need(process.first);
+            if (process.second != Ingredient::None) need(process.second);
+        }
+        if (!produced) {
+            for (int value = 0; value <= static_cast<int>(StationType::Seasoning); ++value) {
+                const auto type = static_cast<StationType>(value);
+                if (Supply(type) == ingredient) add(type);
+            }
+        }
+    };
+    for (RecipeId id : menu) {
+        const Recipe& recipe = RecipeBook::Get(id);
+        for (const Item& food : recipe.required_foods) need(food.ingredient);
+        const bool direct = recipe.required_foods.size() == 1 &&
+            RecipeBook::Matches(Item::Food(recipe.required_foods.front().ingredient), recipe.id);
+        if (!direct) {
+            add(StationType::PlateSource);
+            add(StationType::Assembly);
+        }
+    }
+    return required;
+}
+
 KitchenLevel BuildLevel(LevelId id) {
+    return BuildLevel(id, CampusMenu(id));
+}
+
+KitchenLevel BuildLevel(LevelId id, const std::vector<RecipeId>& menu) {
+    if (id != LevelId::SunnyKitchen && id != LevelId::IslandKitchen) {
+        throw std::invalid_argument("Unknown kitchen level");
+    }
+    if (!ValidDailyMenu(id, menu)) throw std::invalid_argument("Invalid daily menu");
     KitchenLevel level;
     level.id = id;
+    level.order_sequence = menu;
     AddSharedSources(&level.stations);
     level.walls = {{{27.5f, 524}, {27.5f, 36}}, {{1082.5f, 524}, {37.5f, 36}}};
     using T = StationType;
@@ -203,8 +282,6 @@ KitchenLevel BuildLevel(LevelId id) {
         level.mission_recipe = R::AlumniCombo;
         level.mission_name = "校友返校";
         level.mission_note = "走过国立柱，还想吃大排配青菜。";
-        level.order_sequence = {R::BraisedChop, R::TomatoEgg, R::AlumniCombo, R::OilNoodles,
-                                R::MilkTea, R::Toast};
         level.stations.insert(level.stations.end(), {
             MakeStation(34, T::TomatoSource, 90, 60),
             MakeStation(35, T::EggSource, 180, 60),
@@ -227,8 +304,6 @@ KitchenLevel BuildLevel(LevelId id) {
         level.mission_recipe = R::NanchangNoodles;
         level.mission_name = "图书馆夜读";
         level.mission_note = "刚从嘉图出来，来碗南昌炒面！";
-        level.order_sequence = {R::SeaweedWing, R::SweetRibs, R::NanchangNoodles, R::SoyEgg,
-                                R::MilkTea, R::Toast, R::TeaSet, R::ChopBun};
         // 双岛分别提供烘焙和切配，靠走道的每一侧都有能交接的格子。
         level.stations.insert(level.stations.end(), {
             MakeStation(11, T::CuttingBoard, 355, 326),
@@ -249,8 +324,14 @@ KitchenLevel BuildLevel(LevelId id) {
             MakeStation(40, T::Glaze, 265, 254),
         });
         level.spawn_points = {{235, 414}, {880, 163}};
-    } else {
-        throw std::invalid_argument("Unknown kitchen level");
+    }
+    const auto required = RequiredStationTypes(menu);
+    for (Station& station : level.stations) {
+        const bool structural = station.type == T::Customer || station.type == T::Serving ||
+                                station.type == T::Trash || station.type == T::Staging;
+        if (!structural && std::find(required.begin(), required.end(), station.type) == required.end()) {
+            station.type = T::Staging;
+        }
     }
     return level;
 }

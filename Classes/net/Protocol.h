@@ -32,6 +32,8 @@ struct Command {
 struct GameSnapshot {
     uint64_t revision{0};
     LevelId level_id{LevelId::SunnyKitchen};
+    // 本局自选的 1–4 道今日菜单。工位布局与顾客序列都由它推导或校验。
+    std::vector<RecipeId> menu;
     Phase phase{Phase::Lobby};
     float remaining_seconds{0.0F};
     uint64_t next_customer{1};

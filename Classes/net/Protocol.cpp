@@ -157,8 +157,13 @@ Item ItemFromJson(const Json& value) {
 
 // 只采集规则层公开的只读视图，保留物品缺席与空餐盘的区别，分别编码为 null 和 plate。
 Json SnapshotToJson(const GameSession& session, uint64_t elapsed_ticks) {
+    Json menu = Json::array();
+    for (RecipeId recipe : session.level().order_sequence) {
+        menu.push_back(static_cast<int>(recipe));
+    }
     Json snapshot = {
         {"revision", session.revision()}, {"level", static_cast<int>(session.level().id)},
+        {"menu", std::move(menu)},
         {"phase", static_cast<int>(session.phase())}, {"remaining", session.remaining_seconds()},
         {"revenue", session.revenue()}, {"target", session.level().target_revenue},
         {"won", session.won()}, {"mission_completed", session.mission_completed()},
@@ -205,6 +210,17 @@ GameSnapshot SnapshotFromJson(const Json& value) {
         throw std::invalid_argument("Unknown level");
     }
     snapshot.level_id = static_cast<LevelId>(level);
+    const Json& menu = value.at("menu");
+    if (!menu.is_array()) {
+        throw std::invalid_argument("Invalid daily menu");
+    }
+    for (const Json& entry : menu) {
+        const Json wrapped = {{"recipe", entry}};
+        snapshot.menu.push_back(static_cast<RecipeId>(Checked<int>(wrapped, "recipe")));
+    }
+    if (!ValidDailyMenu(snapshot.level_id, snapshot.menu)) {
+        throw std::invalid_argument("Invalid daily menu");
+    }
     const int phase = Checked<int>(value, "phase");
     if (phase < 0 || phase > 3) {
         throw std::invalid_argument("Unknown phase");
@@ -221,7 +237,7 @@ GameSnapshot SnapshotFromJson(const Json& value) {
     }
     snapshot.won = Checked<bool>(value, "won");
     snapshot.mission_completed = Checked<bool>(value, "mission_completed");
-    const KitchenLevel& definition = BuildLevel(snapshot.level_id);
+    const KitchenLevel definition = BuildLevel(snapshot.level_id, snapshot.menu);
     // 营业额、时长和达标结果在界面中相互关联，用本地关卡定义交叉检查。
     if (snapshot.target_revenue != definition.target_revenue) {
         throw std::invalid_argument("Snapshot target does not match the level definition");
@@ -233,8 +249,10 @@ GameSnapshot SnapshotFromJson(const Json& value) {
         throw std::invalid_argument("Snapshot won flag contradicts the revenue");
     }
     // 完成任务意味着至少成功交过一次指定菜品并拿到奖励，回到大厅后该标记必须清零。
+    const bool mission_available = std::find(snapshot.menu.begin(), snapshot.menu.end(),
+                                              definition.mission_recipe) != snapshot.menu.end();
     if (snapshot.mission_completed &&
-        (snapshot.phase == Phase::Lobby ||
+        (snapshot.phase == Phase::Lobby || !mission_available ||
          snapshot.revenue < RecipeBook::Get(definition.mission_recipe).price + kMissionBonus)) {
         throw std::invalid_argument("Mission completion contradicts the revenue or phase");
     }

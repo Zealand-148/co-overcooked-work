@@ -123,11 +123,13 @@ std::string NextStep(const Player& player, const GameSnapshot& state) {
 
 }  // namespace
 
-Scene* KitchenScene::Create(LevelId level, bool coop, const std::string& host, bool reconnect) {
+Scene* KitchenScene::Create(LevelId level, bool coop, const std::vector<RecipeId>& menu,
+                            const std::string& host, bool reconnect) {
     auto* scene = new (std::nothrow) KitchenScene();
     if (!scene) return nullptr;
     // 每次创建独立的场景配置，避免同时切换场景时写同一个全局请求。
     scene->requested_level_ = level;
+    scene->requested_menu_ = menu;
     scene->mode_ = !coop ? PlayMode::Solo : host.empty() ? PlayMode::Host : PlayMode::Guest;
     scene->host_address_ = host;
     if (reconnect) scene->token_ = UserDefault::getInstance()->getStringForKey("lan_reconnect_token");
@@ -153,7 +155,7 @@ void KitchenScene::StartRuntime() {
         ConnectGuest();
         return;
     }
-    room_ = std::make_unique<RoomController>(requested_level_, mode_ == PlayMode::Host);
+    room_ = std::make_unique<RoomController>(requested_level_, mode_ == PlayMode::Host, requested_menu_);
     if (mode_ == PlayMode::Solo) {
         Send("start");
         return;
@@ -456,10 +458,14 @@ void KitchenScene::RefreshView() {
     if (!snapshot_) return;
     const GameSnapshot& state = *snapshot_;
     last_rendered_revision_ = state.revision;
-    if (!rendered_level_ || rendered_level_->id != state.level_id) {
-        rendered_level_ = BuildLevel(state.level_id);
+    if (!rendered_level_ || rendered_level_->id != state.level_id ||
+        rendered_level_->order_sequence != state.menu) {
+        rendered_level_ = BuildLevel(state.level_id, state.menu);
         BuildMissionCard(*rendered_level_);
     }
+    mission_card_->setVisible(std::find(rendered_level_->order_sequence.begin(),
+        rendered_level_->order_sequence.end(), rendered_level_->mission_recipe) !=
+        rendered_level_->order_sequence.end());
     RefreshMission(state);
     revenue_label_->setString("¥" + std::to_string(state.revenue) + " / ¥" + std::to_string(state.target_revenue));
     FitText(revenue_label_, 118);
@@ -632,6 +638,13 @@ void KitchenScene::RefreshPhaseOverlay() {
     // 初次创建大厅时也要显示地址，不能等待下一条准备消息才更新。
     if (phase == Phase::Lobby) {
         std::string detail;
+        const auto& level = *rendered_level_;
+        detail += "今日菜单：";
+        for (size_t i = 0; i < level.order_sequence.size(); ++i) {
+            if (i) detail += "、";
+            detail += RecipeBook::Get(level.order_sequence[i]).name;
+        }
+        detail += "\n";
         for (const Player& p : snapshot_->players) {
             detail += p.name + (p.id == player_id_ ? "（你）" : "") +
                 (!p.connected ? "   等待加入\n" : p.ready ? "   已准备\n" : "   未准备\n");

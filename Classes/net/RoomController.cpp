@@ -17,8 +17,8 @@ std::string MakeToken() {
 
 }  // namespace
 
-RoomController::RoomController(LevelId level_id, bool coop)
-    : session_(level_id, coop ? 2 : 1), coop_(coop) {
+RoomController::RoomController(LevelId level_id, bool coop, const std::vector<RecipeId>& menu)
+    : session_(level_id, coop ? 2 : 1, menu), coop_(coop) {
     // 单人也走房间控制器，保证移动、工位和计时只有一套实现。
     RefreshSnapshotCacheLocked();
 }

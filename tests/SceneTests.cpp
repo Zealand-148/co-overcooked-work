@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <thread>
 #include <fstream>
+#include <filesystem>
 #include <stdexcept>
 
 USING_NS_CC;
@@ -238,7 +239,8 @@ void Plate() {
 }  // namespace
 
 int RunSceneTests(AppDelegate& app) {
-    std::ofstream log(FileUtils::getInstance()->getWritablePath() + "scenes.log");
+    // 仓库路径可能含中文：交给 filesystem 按 UTF-8 转成宽字符路径，避免日志静默写不出。
+    std::ofstream log(std::filesystem::u8path(FileUtils::getInstance()->getWritablePath() + "scenes.log"));
     try {
         if (!glfwInit()) throw std::runtime_error("GLFW init failed");
         glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
@@ -260,6 +262,15 @@ int RunSceneTests(AppDelegate& app) {
             throw std::runtime_error("IPv4 validation failed");
         Tap(640, 174);
         Expect("单人开始");
+        Tap(1033, 249);
+        Expect("选择今日菜单 · 四平路学苑食堂");
+        Expect("已选 4 / 4 道 · 至少 1 道，最多 4 道");
+        Expect("✓ 红烧大排    12 元");
+        Tap(428, 344);
+        Expect("最多选择 4 道菜，请先取消一道");
+        Tap(763, 179);
+        Expect("单人开始");
+        log << "PASS daily menu dialog limit and cancel" << std::endl;
         if (std::getenv("STOVE_TEST_FULLSCREEN")) {
             CheckFullscreenJoin();
             log << "PASS F11, IPv4 editing, TCP join, two chefs, synchronized mission and pause, return" << std::endl;
@@ -347,10 +358,23 @@ int RunSceneTests(AppDelegate& app) {
         Expect("单人开始");
         log << "PASS keyboard pause, resume, restart, menu" << std::endl;
 
+        Tap(1033, 249);
+        Expect("选择今日菜单 · 四平路学苑食堂");
+        Tap(836, 406);
+        Expect("已选 3 / 4 道 · 至少 1 道，最多 4 道");
+        Tap(428, 344);
+        Expect("已选 4 / 4 道 · 至少 1 道，最多 4 道");
+        Expect("✓ 奶茶    6 元");
+        Tap(535, 179);
+        Expect("今日菜单 4/4：红烧大排、番茄炒蛋、校友套餐、奶茶");
+        log << "PASS daily menu custom selection and confirm" << std::endl;
         Tap(855, 193);
         Expect("四平路校区\n学苑食堂");
         Expect("校友返校");
-        level = kitchen::BuildLevel(kitchen::LevelId::SunnyKitchen);
+        level = kitchen::BuildLevel(kitchen::LevelId::SunnyKitchen,
+            {kitchen::RecipeId::BraisedChop, kitchen::RecipeId::TomatoEgg,
+             kitchen::RecipeId::AlumniCombo, kitchen::RecipeId::MilkTea});
+        Expect("今日菜单 · 4 道");
         Picture("spring.png");
         Go(260,365,"接单");
         KeyTap(Key::KEY_SPACE);
@@ -406,10 +430,7 @@ int RunSceneTests(AppDelegate& app) {
         log << "PASS three-part alumni combo and 3-portion rice cooker" << std::endl;
         At(19,"接单"); TouchStation(19); TouchStation(19);
         At(20,"取茶底"); Make(21,"调饮",3); At(9,"出餐"); Expect("¥47 / ¥40");
-        At(3,"取面坯"); At(22,"烘焙");
-        Wait(2); Picture("oven.png"); Wait(3);
-        TouchStation(22); Plate(); At(9,"出餐"); Expect("¥54 / ¥40");
-        log << "PASS brewed milk tea and baked bread" << std::endl;
+        log << "PASS brewed milk tea from the selected daily menu" << std::endl;
         for (int i=0; i<900 && !HasText(Director::getInstance()->getRunningScene(),"再来一局"); ++i) Frame(.25f);
         Expect("今日目标达成！");
         Expect("校友返校  ·  任务完成，已含补贴 +5 元");

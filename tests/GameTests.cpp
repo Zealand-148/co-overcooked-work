@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -498,11 +499,12 @@ void TestProtocolAndRoomConcurrency() {
 
     // 玩家下标、碰撞盒、计时器都直接驱动界面，应在反序列化阶段拒绝失真的快照。
     const Json baseline = SnapshotToJson(session, 4);
-    Check(kProtocolVersion == 4 && !snapshot.mission_completed &&
+    Check(kProtocolVersion == 5 && !snapshot.mission_completed &&
           snapshot.orders.at(1).recipe == RecipeId::SweetRibs,
-          "Protocol four must carry campus dishes and a pending mission");
+          "Protocol five must carry campus dishes, daily menu and a pending mission");
     CheckInvalid([] { DecodeMessage(R"({"protocol":2,"type":"join"})"); }, "V2 cannot infer new counters");
     CheckInvalid([] { DecodeMessage(R"({"protocol":3,"type":"join"})"); }, "V3 cannot interpret orders");
+    CheckInvalid([] { DecodeMessage(R"({"protocol":4,"type":"join"})"); }, "V4 cannot infer the daily menu");
     for (const auto& key : {"second","portions","elapsed"}) {
         Json invalid = baseline;
         invalid["stations"][0][key] = 3;
@@ -884,6 +886,196 @@ void TestBakery() {
           "Chop bun is distinct from a pork chop");
 }
 
+// 每日菜单既是选关配置也是联机快照的一部分；工位布局必须由同一份菜单推导。
+void TestDailyMenuAndDynamicKitchen() {
+    const auto sunny = CampusMenu(LevelId::SunnyKitchen);
+    const auto island = CampusMenu(LevelId::IslandKitchen);
+    Check(sunny.size() == 6 && island.size() == 8, "Each campus must expose its own full candidate menu");
+    Check(std::find(sunny.begin(), sunny.end(), RecipeId::TomatoEgg) != sunny.end() &&
+          std::find(island.begin(), island.end(), RecipeId::SweetRibs) != island.end() &&
+          std::find(sunny.begin(), sunny.end(), RecipeId::SweetRibs) == sunny.end(),
+          "Campus candidate menus must contain their own specialty dishes only");
+    Check(ValidDailyMenu(LevelId::SunnyKitchen, {RecipeId::BraisedChop}) &&
+          ValidDailyMenu(LevelId::SunnyKitchen,
+                         {RecipeId::OilNoodles, RecipeId::MilkTea, RecipeId::TomatoEgg, RecipeId::Toast}),
+          "One to four distinct campus dishes form a valid daily menu");
+    Check(ValidDailyMenu(LevelId::SunnyKitchen, sunny) && ValidDailyMenu(LevelId::IslandKitchen, island),
+          "The full legacy sequence stays valid for snapshots and regression tests");
+    Check(!ValidDailyMenu(LevelId::SunnyKitchen, {}) &&
+          !ValidDailyMenu(LevelId::SunnyKitchen, {RecipeId::SweetRibs}) &&
+          !ValidDailyMenu(LevelId::SunnyKitchen, {RecipeId::BraisedChop, RecipeId::BraisedChop}) &&
+          !ValidDailyMenu(LevelId::SunnyKitchen,
+                          {RecipeId::BraisedChop, RecipeId::OilNoodles, RecipeId::AlumniCombo,
+                           RecipeId::MilkTea, RecipeId::Toast}),
+          "Empty, cross-campus, duplicated and five-dish menus must be rejected");
+    CheckInvalid([] { GameSession bad(LevelId::SunnyKitchen, 1, {RecipeId::SweetRibs}); },
+                 "A game session must not start with a dish from another campus");
+    CheckInvalid([] { RoomController bad(LevelId::SunnyKitchen, true, {RecipeId::SweetRibs}); },
+                 "A room must not be created with a menu outside its campus");
+
+    const auto count_type = [](const KitchenLevel& level, StationType type) {
+        return static_cast<int>(std::count_if(level.stations.begin(), level.stations.end(),
+                                              [type](const Station& s) { return s.type == type; }));
+    };
+    const auto full = BuildLevel(LevelId::SunnyKitchen);
+    const auto only_chop = BuildLevel(LevelId::SunnyKitchen, {RecipeId::BraisedChop});
+    const auto needed = RequiredStationTypes({RecipeId::BraisedChop});
+    bool layout_preserved = only_chop.stations.size() == full.stations.size();
+    for (size_t i = 0; i < full.stations.size() && layout_preserved; ++i) {
+        const auto& source = full.stations[i];
+        const auto& actual = only_chop.stations[i];
+        const bool structural = source.type == StationType::Customer || source.type == StationType::Serving ||
+                                source.type == StationType::Trash || source.type == StationType::Staging;
+        const bool used = std::find(needed.begin(), needed.end(), source.type) != needed.end();
+        const StationType expected = !structural && !used ? StationType::Staging : source.type;
+        layout_preserved = actual.id == source.id && actual.center.x == source.center.x &&
+            actual.center.y == source.center.y && actual.half_size.x == source.half_size.x &&
+            actual.half_size.y == source.half_size.y && actual.type == expected;
+    }
+    Check(layout_preserved, "Every unused slot must become an ordinary staging counter at the same place");
+    Check(count_type(only_chop, StationType::PorkChopSource) == 1 &&
+          count_type(only_chop, StationType::GreensSource) == 0 &&
+          count_type(only_chop, StationType::DoughSource) == 0 &&
+          count_type(only_chop, StationType::TomatoSource) == 0 &&
+          count_type(only_chop, StationType::EggSource) == 0 &&
+          count_type(only_chop, StationType::RiceSource) == 0 &&
+          count_type(only_chop, StationType::Wok) == 0 &&
+          count_type(only_chop, StationType::Mixer) == 0 &&
+          count_type(only_chop, StationType::Soup) == 0 &&
+          count_type(only_chop, StationType::Oven) == 0 &&
+          count_type(only_chop, StationType::TeaSource) == 0 &&
+          count_type(only_chop, StationType::Brewer) == 0,
+          "A pork-chop-only menu must remove every unused crate and appliance");
+    Check(count_type(only_chop, StationType::CuttingBoard) ==
+              count_type(full, StationType::CuttingBoard) &&
+          count_type(only_chop, StationType::Stove) == count_type(full, StationType::Stove) &&
+          count_type(only_chop, StationType::PlateSource) > 0 &&
+          count_type(only_chop, StationType::Assembly) > 0 &&
+          count_type(only_chop, StationType::Customer) == 1 &&
+          count_type(only_chop, StationType::Serving) == 1 &&
+          count_type(only_chop, StationType::Trash) == 1,
+          "A plated dish keeps cutting, stove, plates and assembly but not unrelated tools");
+    Check(count_type(only_chop, StationType::Staging) > count_type(full, StationType::Staging),
+          "Removed appliances must add to the visible staging counters");
+
+    const auto milk_only = BuildLevel(LevelId::SunnyKitchen, {RecipeId::MilkTea});
+    Check(count_type(milk_only, StationType::TeaSource) == 1 &&
+          count_type(milk_only, StationType::Brewer) == 1 &&
+          count_type(milk_only, StationType::PlateSource) == 0 &&
+          count_type(milk_only, StationType::Assembly) == 0 &&
+          count_type(milk_only, StationType::CuttingBoard) == 0 &&
+          count_type(milk_only, StationType::Stove) == 0 &&
+          count_type(milk_only, StationType::Trash) == 1 &&
+          count_type(milk_only, StationType::Staging) > count_type(full, StationType::Staging),
+          "Direct-delivery milk tea needs only tea, brewer and structural counters");
+    const auto full_island = BuildLevel(LevelId::IslandKitchen);
+    const auto island_four = BuildLevel(LevelId::IslandKitchen,
+        {RecipeId::SeaweedWing, RecipeId::SweetRibs, RecipeId::NanchangNoodles, RecipeId::TeaSet});
+    Check(count_type(island_four, StationType::WingSource) == 1 &&
+          count_type(island_four, StationType::RibSource) == 1 &&
+          count_type(island_four, StationType::DoughSource) == 1 &&
+          count_type(island_four, StationType::GreensSource) == 1 &&
+          count_type(island_four, StationType::Fryer) == 1 &&
+          count_type(island_four, StationType::Glaze) == 1 &&
+          count_type(island_four, StationType::Seasoning) == 1 &&
+          count_type(island_four, StationType::Soup) == 1 &&
+          count_type(island_four, StationType::Wok) == 1 &&
+          count_type(island_four, StationType::Oven) == count_type(full_island, StationType::Oven) &&
+          count_type(island_four, StationType::CuttingBoard) ==
+              count_type(full_island, StationType::CuttingBoard) &&
+          count_type(island_four, StationType::TeaSource) == 1 &&
+          count_type(island_four, StationType::Brewer) == count_type(full_island, StationType::Brewer) &&
+          count_type(island_four, StationType::TomatoSource) == 0 &&
+          count_type(island_four, StationType::EggSource) == 0 &&
+          count_type(island_four, StationType::RiceCooker) == 0,
+          "Four island dishes must keep exactly the equipment their process chains reach");
+
+    const std::vector<RecipeId> today{RecipeId::MilkTea, RecipeId::BraisedChop, RecipeId::Toast};
+    GameSession session(LevelId::SunnyKitchen, 1, today);
+    session.StartGame(0);
+    Check(session.level().order_sequence == today, "The session level must use the selected daily menu");
+    const auto snap = SnapshotFromJson(SnapshotToJson(session, 1));
+    Check(snap.menu == today, "The authoritative snapshot must carry the selected menu");
+    const auto expected_level = BuildLevel(LevelId::SunnyKitchen, today);
+    bool stations_match = snap.stations.size() == expected_level.stations.size();
+    for (size_t i = 0; i < snap.stations.size() && stations_match; ++i)
+        stations_match = snap.stations[i].type == expected_level.stations[i].type;
+    Check(stations_match, "Session stations must follow the layout derived from the menu");
+    Use(session, 19);
+    Use(session, 19);
+    Use(session, 19);
+    Check(session.orders().size() == 3 && session.orders()[0].recipe == RecipeId::MilkTea &&
+          session.orders()[1].recipe == RecipeId::BraisedChop &&
+          session.orders()[2].recipe == RecipeId::Toast,
+          "Customers must order only the chosen dishes in the chosen order");
+    Use(session, 20);
+    Use(session, 21);
+    Advance(session, 10.1f);
+    Use(session, 21);
+    Use(session, 9);
+    Check(session.revenue() == RecipeBook::Get(RecipeId::MilkTea).price && session.orders().size() == 2,
+          "Milk tea ordered from a reduced menu must remain deliverable for its price");
+
+    GameSession mission_session(LevelId::SunnyKitchen, 1, {RecipeId::BraisedChop});
+    mission_session.StartGame(0);
+    Use(mission_session, 19);
+    Json baseline = SnapshotToJson(mission_session, 4);
+    Check(baseline["menu"].size() == 1 && baseline["menu"][0] == static_cast<int>(RecipeId::BraisedChop),
+          "Protocol five writes the daily menu into snapshots");
+    Check(SnapshotFromJson(baseline).menu == std::vector<RecipeId>{RecipeId::BraisedChop},
+          "A reduced daily menu survives a protocol round trip");
+    Json forged_mission = baseline;
+    forged_mission["revenue"] = 15;
+    forged_mission["mission_completed"] = true;
+    CheckInvalid([&] { SnapshotFromJson(forged_mission); },
+                 "A mission cannot be completed when its dish is not on today's menu");
+    Json off_menu_order = baseline;
+    off_menu_order["orders"][0]["recipe"] = static_cast<int>(RecipeId::OilNoodles);
+    CheckInvalid([&] { SnapshotFromJson(off_menu_order); },
+                 "An order outside the selected daily menu must be rejected");
+    Json missing_menu = baseline;
+    missing_menu.erase("menu");
+    CheckInvalid([&] { SnapshotFromJson(missing_menu); }, "Protocol five requires the daily menu field");
+    Json bad_menu = baseline;
+    bad_menu["menu"] = std::vector<int>{};
+    CheckInvalid([&] { SnapshotFromJson(bad_menu); }, "A snapshot cannot carry an empty menu");
+    bad_menu["menu"] = std::vector<int>{static_cast<int>(RecipeId::SweetRibs)};
+    CheckInvalid([&] { SnapshotFromJson(bad_menu); }, "A snapshot cannot carry another campus's dish");
+    bad_menu["menu"] = std::vector<int>{
+        static_cast<int>(RecipeId::BraisedChop), static_cast<int>(RecipeId::BraisedChop)};
+    CheckInvalid([&] { SnapshotFromJson(bad_menu); }, "A snapshot menu cannot repeat a dish");
+    bad_menu["menu"] = std::vector<int>{
+        static_cast<int>(RecipeId::BraisedChop), static_cast<int>(RecipeId::OilNoodles),
+        static_cast<int>(RecipeId::AlumniCombo), static_cast<int>(RecipeId::MilkTea),
+        static_cast<int>(RecipeId::Toast)};
+    CheckInvalid([&] { SnapshotFromJson(bad_menu); }, "A snapshot menu cannot contain more than four dishes");
+    bad_menu["menu"] = std::vector<int>{99};
+    CheckInvalid([&] { SnapshotFromJson(bad_menu); }, "A snapshot menu cannot contain unknown recipe ids");
+    Json forgotten_slot = baseline;
+    int forgotten_index = -1;
+    const auto chop_layout = BuildLevel(LevelId::SunnyKitchen, {RecipeId::BraisedChop});
+    for (size_t i = 0; i < full.stations.size(); ++i) {
+        if (chop_layout.stations[i].type == StationType::Staging && full.stations[i].type != StationType::Staging) {
+            forgotten_index = static_cast<int>(i);
+            break;
+        }
+    }
+    Check(forgotten_index >= 0, "A reduced menu must replace at least one appliance with staging");
+    if (forgotten_index >= 0) {
+        forgotten_slot["stations"][forgotten_index]["type"] = static_cast<int>(full.stations[forgotten_index].type);
+        CheckInvalid([&] { SnapshotFromJson(forgotten_slot); },
+                     "A snapshot cannot restore equipment the daily menu does not use");
+    }
+
+    const std::vector<RecipeId> room_menu{RecipeId::MilkTea, RecipeId::Toast};
+    RoomController room(LevelId::SunnyKitchen, true, room_menu);
+    const auto joiner = room.Join("伙伴", "");
+    Check(joiner.accepted && room.Snapshot().menu == room_menu,
+          "A LAN room must keep its host-selected menu in authoritative state");
+    Check(room.SnapshotMessage().at("snapshot").at("menu").size() == 2,
+          "The host snapshot sent to joiners must include the selected menu");
+}
+
 // 本机回环仍使用真实 TCP。用临时端口隔离并行执行的测试，避免依赖外部设备或固定端口。
 void TestLanTransport() {
     RoomController room(LevelId::SunnyKitchen, true);
@@ -1019,6 +1211,7 @@ int main() {
         {"Process rules, partial plates and overcooking", TestProcessEdges},
         {"Order sequence cycling", TestOrderSequenceCycles},
         {"Protocol and concurrency", TestProtocolAndRoomConcurrency},
+        {"Daily menu and dynamic kitchen", TestDailyMenuAndDynamicKitchen},
         {"Loopback LAN and reconnect", TestLanTransport},
     };
     try {

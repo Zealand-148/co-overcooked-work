@@ -13,7 +13,7 @@ namespace kitchen {
 
 // 规则层用世界坐标和秒描述运动，不依赖 Cocos 屏幕尺寸。
 // v4 以整元结算，同步排队序号、新食材和工位。
-constexpr int kProtocolVersion = 4;
+constexpr int kProtocolVersion = 5;
 constexpr uint16_t kDefaultPort = 47077;
 constexpr float kFixedStep = 1.0F / 30.0F;
 constexpr float kPlayerRadius = 18.0F;

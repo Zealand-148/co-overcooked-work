@@ -5,6 +5,7 @@
 #include <mutex>
 #include <optional>
 #include <set>
+#include <vector>
 
 #include "net/LanTransport.h"
 #include "ui/KitchenBoard.h"
@@ -17,8 +18,8 @@ enum class PlayMode { Solo, Host, Guest };
 // 三种模式最后都只读 GameSnapshot，不直接拿到 GameSession 的可写对象。
 class KitchenScene : public cocos2d::Scene {
 public:
-    static cocos2d::Scene* Create(LevelId level, bool coop, const std::string& host = "",
-                                  bool reconnect = false);
+    static cocos2d::Scene* Create(LevelId level, bool coop, const std::vector<RecipeId>& menu = {},
+                                  const std::string& host = "", bool reconnect = false);
     bool init() override;
     void onExit() override;
     void update(float delta_seconds) override;
@@ -53,6 +54,7 @@ private:
 
     PlayMode mode_{PlayMode::Solo};
     LevelId requested_level_{LevelId::SunnyKitchen};
+    std::vector<RecipeId> requested_menu_;
     std::string host_address_;
     std::string local_ip_;
     std::unique_ptr<RoomController> room_;

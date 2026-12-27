@@ -23,7 +23,8 @@ struct ActionResult {
 // 单人和双人复用相同规则，联机同步与线程互斥由外层 RoomController 负责。
 class GameSession {
 public:
-    explicit GameSession(LevelId level_id, int player_count = 1);
+    explicit GameSession(LevelId level_id, int player_count = 1,
+                         const std::vector<RecipeId>& menu = {});
 
     // 重开回到大厅，保留关卡配置与单调增长的版本号。
     void Reset();
