@@ -4,7 +4,7 @@
 
 [面向对象答辩指南](docs/面向对象答辩指南.md) · [项目文档](docs/项目文档.md) · [代码规范与阅读示例](docs/代码规范.md) · [每日菜单与按需厨房](docs/每日菜单与按需厨房.md) · [美术与素材](docs/美术与素材.md) · [声音设计](docs/声音设计.md) · [音频素材来源](docs/音频素材来源.md) · [版本变化](docs/版本变化.md) · [AI 使用记录](ai-logs/README.md)
 
-**[v1.3.0 下载页](https://github.com/Zealand-148/co-overcooked-work/releases/tag/v1.3.0) · 中岛厨房与通用装盘** · [Windows 试玩包](https://github.com/Zealand-148/co-overcooked-work/releases/download/v1.3.0/StoveSquad-v1.3.0-Windows-x86.zip) · [Android 安装包](https://github.com/Zealand-148/co-overcooked-work/releases/download/v1.3.0/StoveSquad-v1.3.0-Android-arm64.apk) · [Android 安装说明](docs/Android安装说明.txt) · [一分钟入门](docs/Windows试玩指南.txt) · [中岛版选关画面](docs/screens/v1.3.0/menu.png)
+**[v1.3.1 最终版下载页](https://github.com/Zealand-148/co-overcooked-work/releases/tag/v1.3.1) · 中岛厨房与通用装盘** · [Windows 试玩包](https://github.com/Zealand-148/co-overcooked-work/releases/download/v1.3.1/StoveSquad-v1.3.1-Windows-x86.zip) · [Android 安装包](https://github.com/Zealand-148/co-overcooked-work/releases/download/v1.3.1/StoveSquad-v1.3.1-Android-arm64.apk) · [Android 安装说明](docs/Android安装说明.txt) · [一分钟入门](docs/Windows试玩指南.txt) · [中岛版选关画面](docs/screens/v1.3.0/menu.png)
 
 完整解压 Windows 试玩包后运行 `Windows/StoveSquad.exe`。**先到左边排队顾客处，空手按 E 或空格接单**。顾客递票后才会显示倒计时。左侧下方窗口出餐收款。联机协议为 v7，两端都要完整更新，单换 EXE 会缺少新图集。
 
@@ -19,7 +19,7 @@
 ## 1. 试玩与操作
 
 - **Windows**　使用 Release/交付包时，解压后打开 `Windows/StoveSquad.exe`；请保留程序旁的全部 DLL（包括 `glew32.dll`、`zlib1.dll`、`OpenAL32.dll` 等）和 `Resources` 文件夹。需要可用的 OpenGL 驱动和 Microsoft Visual C++ x86 运行库。存档目录 `Save` 需要可写。源码仓库请先按第 3 节构建。
-- **Android**　提供 arm64-v8a 安装包 `StoveSquad-v1.3.0-Android-arm64.apk`，使用调试证书签名，建议使用 Android 7.0 及以上真机。横屏触控，联机使用同一局域网和 TCP 47077。v1.2.1 和环形厨房测试版均不能加入新版房间。
+- **Android**　提供 arm64-v8a 安装包 `StoveSquad-v1.3.1-Android-arm64.apk`，使用调试证书签名，建议使用 Android 7.0 及以上真机。横屏触控，联机使用同一局域网和 TCP 47077。v1.2.1 和环形厨房测试版均不能加入新版房间。
 - **选关与今日菜单**　先点一张校区餐券；点“今日菜单 4/4：…”可从该校区菜单中自选 1–4 道（默认前 4 道，取消不改动）。确认后再选“单人开始”或“双人建房”。“加入房间”使用房主选定的地图和今日菜单。“玩法与菜谱”可查看十二款餐品的做法、校区和售价。
 
 | 操作 | 触摸或鼠标 | 键盘 |
